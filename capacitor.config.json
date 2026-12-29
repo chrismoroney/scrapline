@@ -1,0 +1,7 @@
+{
+  "appId": "com.chrismoroney.scrapline",
+  "appName": "Scrapline",
+  "webDir": "dist",
+  "backgroundColor": "#1f5f73",
+  "ios": { "contentInset": "never", "scrollEnabled": false }
+}

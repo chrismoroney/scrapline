@@ -1,6 +1,6 @@
 # Scrapline
 
-A first-person wave shooter that runs in iPhone Safari. Built with [three.js](https://threejs.org) and Vite; there is no App Store build, and no Mac is needed.
+A first-person wave shooter for iPhone, as a native app and on the web. Built with [three.js](https://threejs.org), Vite and [Capacitor](https://capacitorjs.com).
 
 ## Run it
 
@@ -13,6 +13,12 @@ npm run build:single   # the whole game as one file: dist-single/index.html
 ```
 
 On iPhone, open the hosted site in Safari and choose Share, then Add to Home Screen, to play without browser bars.
+
+## iPhone app
+
+`ios/` is a native Xcode project with the game bundled inside, so it runs without a connection. The **iOS app** workflow builds it on GitHub's Macs, launches it in a simulator, and attaches `Scrapline-unsigned.ipa` to the run. Apple requires an app to be signed before an iPhone will install it.
+
+On a Mac with Xcode: `npm install && npm run ios && npx cap open ios`, choose your Apple ID under Signing, then press Run.
 
 ## Controls
 
