@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../src/map.js';
 import * as R from '../src/rules.js';
+import * as S from '../src/shop.js';
 
 test('arena is square, walled in, and every spawn can reach the player', () => {
   for (const row of M.ROWS) assert.equal(row.length, M.N);
@@ -49,10 +50,64 @@ test('walls block sight; crates only block low sight', () => {
   assert.equal(M.canSee({ ...c, y: 0.5 }, { ...d, y: 0.5 }), false);
 });
 
-test('waves grow, and a brute arrives every fifth', () => {
-  for (let n = 1; n < 30; n++) assert.ok(R.waveList(n + 1).filter((t) => t !== 'brute').length >= R.waveList(n).filter((t) => t !== 'brute').length);
+test('waves grow, a brute arrives every fifth, and enemies stop getting stronger', () => {
+  const small = (n) => R.waveList(n).filter((t) => t !== 'brute').length;
+  for (let n = 1; n < 40; n++) {
+    assert.ok(small(n + 1) >= small(n));
+    for (const k of ['hp', 'damage', 'speed']) assert.ok(R.enemyPower(n + 1)[k] >= R.enemyPower(n)[k]);
+  }
   assert.ok(!R.waveList(4).includes('brute'));
   assert.ok(R.waveList(5).includes('brute'));
+  assert.deepEqual(R.enemyPower(1), { hp: 1, damage: 1, speed: 1 });
+  assert.ok(R.enemyPower(R.FULL_POWER - 1).hp < R.enemyPower(R.FULL_POWER).hp);
+  assert.deepEqual(R.enemyPower(R.FULL_POWER), R.enemyPower(500));
+  assert.equal(small(20), small(500));
+  assert.equal(R.waveList(500).filter((t) => t === 'brute').length, 2);
+});
+
+test('fully upgraded guns outgrow the strongest enemies', () => {
+  const l = S.newLoadout();
+  l.guns.rifle = S.GUN_LEVELS;
+  const gain = S.gunStats(R.WEAPONS[0], l).damage / R.WEAPONS[0].damage;
+  assert.ok(gain >= R.enemyPower(999).hp * 0.95);
+});
+
+test('shop: buying, upgrading, limits and not enough scrap', () => {
+  const l = S.newLoadout();
+  assert.equal(S.buy(l, 'gun:longshot'), false);
+  assert.ok(!('longshot' in l.guns));
+  l.scrap = 900;
+  assert.ok(S.buy(l, 'gun:longshot'));
+  assert.equal(l.scrap, 0);
+  assert.equal(l.guns.longshot, 0);
+  l.scrap = 1e6;
+  for (let i = 0; i < S.GUN_LEVELS; i++) assert.ok(S.buy(l, 'gun:longshot'));
+  assert.equal(S.buy(l, 'gun:longshot'), false, 'fully upgraded');
+  while (S.buy(l, 'grenade'));
+  assert.equal(l.grenades, S.maxGrenades(l));
+  assert.equal(S.buy(l, 'repair'), false, 'already healthy');
+  l.hp = 10;
+  assert.ok(S.buy(l, 'perk:armor'));
+  assert.equal(l.hp, 35);
+  assert.ok(S.buy(l, 'repair'));
+  assert.equal(l.hp, 125);
+  for (const k in S.PERKS) while (S.buy(l, `perk:${k}`));
+  assert.ok(S.gunStats(R.WEAPONS[0], l).reload > 0.5);
+  const before = l.scrap;
+  assert.equal(S.buy(l, 'nonsense'), false);
+  assert.equal(l.scrap, before);
+});
+
+test('thrown grenades bounce off walls and never leave the arena', () => {
+  for (let a = 0; a < 6.28; a += 0.2) {
+    const p = { x: 0, y: 1.6, z: 13.5 };
+    const v = { x: Math.cos(a) * 25, y: 5, z: Math.sin(a) * 25 };
+    for (let i = 0; i < 300; i++) {
+      M.bounce(p, v, 1 / 60, 16);
+      assert.ok(p.y >= 0 && p.y >= M.heightAtPos(p.x, p.z) - 1e-6, `inside a block at ${p.x},${p.y},${p.z}`);
+      assert.ok(Math.abs(p.x) < M.HALF_SIZE && Math.abs(p.z) < M.HALF_SIZE || p.y >= M.WALL_H);
+    }
+  }
 });
 
 test('gun empties, reloads, and respects fire rate', () => {

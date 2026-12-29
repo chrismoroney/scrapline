@@ -1,33 +1,50 @@
 // Balance numbers and combat rules. Tweak the game's feel here.
 export const PLAYER = { hp: 100, radius: 0.45, eye: 1.62, walk: 6, sprint: 8.2, jump: 7.4, gravity: 21 };
 
+// Weapons with a `cost` are bought in the shop. `pierce` is how many enemies one bullet can go through,
+// and `launch` weapons lob an explosive instead of firing bullets.
 export const WEAPONS = [
-  { name: 'Rifle', mag: 30, rate: 0.1, reload: 1.5, damage: 17, pellets: 1, spread: 0.012, bloom: 0.006, falloff: 60, kick: 0.009, auto: true },
-  { name: 'Scattergun', mag: 6, rate: 0.75, reload: 1.9, damage: 14, pellets: 9, spread: 0.06, bloom: 0, falloff: 13, kick: 0.045, auto: true },
+  { id: 'rifle', name: 'Rifle', mag: 30, rate: 0.1, reload: 1.5, damage: 17, pellets: 1, spread: 0.012, bloom: 0.006, falloff: 60, kick: 0.009 },
+  { id: 'scatter', name: 'Scattergun', mag: 6, rate: 0.75, reload: 1.9, damage: 14, pellets: 9, spread: 0.06, bloom: 0, falloff: 13, kick: 0.045 },
+  { id: 'longshot', name: 'Longshot', cost: 900, about: 'Shots go through 3 robots', mag: 8, rate: 0.55, reload: 1.8, damage: 95, pellets: 1, pierce: 3, zoom: 0.6, spread: 0.002, bloom: 0.012, falloff: 90, kick: 0.035 },
+  { id: 'shredder', name: 'Shredder', cost: 1800, about: 'Very fast, 100 rounds', mag: 100, rate: 0.06, reload: 3, damage: 16, pellets: 1, spread: 0.02, bloom: 0.003, falloff: 45, kick: 0.007 },
+  { id: 'thumper', name: 'Thumper', cost: 2600, about: 'Launches explosives', mag: 6, rate: 0.7, reload: 2.4, damage: 150, pellets: 1, launch: 30, blast: 4.2, spread: 0.004, bloom: 0, falloff: 25, kick: 0.05 },
 ];
+
+export const GRENADE = { start: 2, carry: 4, perWave: 1, damage: 170, blast: 5.5, speed: 15, fuse: 1.5 };
 
 // `hit` spheres are measured from the enemy's feet (or, for the drone, its centre).
 export const ENEMIES = {
-  runner: { hp: 45, speed: 5.3, radius: 0.55, damage: 12, score: 100, reach: 2.3, cooldown: 0.9,
+  runner: { hp: 45, speed: 5.3, radius: 0.55, damage: 12, score: 100, scrap: 60, reach: 2.3, cooldown: 0.9,
     hit: [{ y: 0.6, r: 0.6 }] },
-  gunner: { hp: 85, speed: 2.9, radius: 0.55, damage: 9, score: 150, range: 24, cooldown: 1.9, burst: 2, shot: 15,
+  gunner: { hp: 85, speed: 2.9, radius: 0.55, damage: 9, score: 150, scrap: 90, range: 24, cooldown: 1.9, burst: 2, shot: 15,
     muzzle: 1.25, hit: [{ y: 0.5, r: 0.45 }, { y: 1.15, r: 0.5 }, { y: 1.8, r: 0.3, head: true }] },
-  drone: { hp: 50, speed: 4, radius: 0.5, damage: 8, score: 175, range: 18, cooldown: 1.6, burst: 1, shot: 17,
+  drone: { hp: 50, speed: 4, radius: 0.5, damage: 8, score: 175, scrap: 100, range: 18, cooldown: 1.6, burst: 1, shot: 17,
     fly: 2.8, muzzle: -0.15, hit: [{ y: 0, r: 0.6 }] },
-  brute: { hp: 620, speed: 2.1, radius: 0.95, damage: 14, score: 1000, range: 30, cooldown: 2.3, burst: 5, shot: 13,
+  brute: { hp: 620, speed: 2.1, radius: 0.95, damage: 14, score: 1000, scrap: 600, range: 30, cooldown: 2.3, burst: 5, shot: 13,
     muzzle: 1.9, hit: [{ y: 0.9, r: 0.9 }, { y: 2, r: 1.05 }, { y: 3.05, r: 0.42, head: true }] },
 };
 
 export const HEADSHOT = 1.8;
-export const MAX_ALIVE = 10;
 
-/** Which enemies arrive in wave `n` (1-based), in spawn order. */
+/** How many enemies can be up at once in wave `n`. */
+export const maxAlive = (n) => Math.min(14, 8 + Math.floor(n / 3));
+
+/** Enemies get tougher every wave until FULL_POWER, then stay there. */
+export const FULL_POWER = 16;
+export function enemyPower(n) {
+  const k = Math.min(1, (n - 1) / (FULL_POWER - 1));
+  return { hp: 1 + 1.6 * k, damage: 1 + 0.4 * k, speed: 1 + 0.2 * k };
+}
+
+/** Which enemies arrive in wave `n` (1-based), in spawn order. Stops growing at wave 20. */
 export function waveList(n) {
+  const size = Math.min(n, 20);
   const count = {
-    runner: 3 + Math.floor(n * 1.3),
-    gunner: n < 2 ? 0 : 1 + Math.floor(n * 0.7),
-    drone: n < 3 ? 0 : Math.floor(n * 0.6),
-    brute: n % 5 ? 0 : n / 5,
+    runner: 3 + Math.floor(size * 0.9),
+    gunner: size < 2 ? 0 : 1 + Math.floor(size * 0.5),
+    drone: size < 3 ? 0 : Math.floor(size * 0.45),
+    brute: n % 5 ? 0 : Math.min(2, n / 5),
   };
   const list = [];
   while (Object.values(count).some(Boolean))
@@ -39,7 +56,8 @@ export function waveList(n) {
   return list;
 }
 
-export const waveHealth = (n) => 1 + 0.06 * (n - 1);
+export const waveBonus = (n) => Math.min(500, 100 + n * 25);
+export const HEADSHOT_SCRAP = 30;
 
 /** Distance along a ray to a sphere, or Infinity. `d` must be unit length. */
 export function raySphere(o, d, cx, cy, cz, r) {
@@ -76,6 +94,11 @@ export class Gun {
     this.wait = 0;
     this.reloading = 0;
     this.bloom = 0;
+  }
+  /** Swap in upgraded numbers. A bigger magazine comes with the extra rounds. */
+  tune(def) {
+    this.ammo += Math.max(0, def.mag - this.def.mag);
+    this.def = def;
   }
   update(dt) {
     this.wait = Math.max(0, this.wait - dt);

@@ -69,6 +69,31 @@ export function slide(pos, dx, dz, r, feet = 0) {
   return pos;
 }
 
+/** One step of a bouncing object. Mutates `p` and `v`; returns true if it touched something. */
+export function bounce(p, v, dt, gravity) {
+  let hit = false;
+  v.y -= gravity * dt;
+  for (const k of ['x', 'z']) {
+    const old = p[k];
+    p[k] += v[k] * dt;
+    if (p.y < heightAtPos(p.x, p.z)) {
+      p[k] = old;
+      v[k] *= -0.45;
+      hit = true;
+    }
+  }
+  p.y += v.y * dt;
+  const floor = heightAtPos(p.x, p.z);
+  if (p.y < floor) {
+    p.y = floor;
+    v.y = Math.abs(v.y) > 1.5 ? -v.y * 0.4 : 0;
+    v.x *= 0.7;
+    v.z *= 0.7;
+    hit = true;
+  }
+  return hit;
+}
+
 /** Distance along a ray to the first wall, crate or the floor (or `max`). `d` must be unit length. */
 export function raycast(o, d, max = 90) {
   const solid = (t) => {

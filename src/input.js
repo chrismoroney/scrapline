@@ -79,7 +79,7 @@ export function initInput({ layer, stick, canvas, isPlaying }) {
   layer.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 
   // desktop
-  const once = { Space: 'jump', KeyR: 'reload', KeyQ: 'swap', Digit1: 'gun0', Digit2: 'gun1', KeyP: 'pause' };
+  const once = { Space: 'jump', KeyR: 'reload', KeyQ: 'swap', KeyG: 'grenade', Digit1: 'gun0', Digit2: 'gun1', Digit3: 'gun2', Digit4: 'gun3', Digit5: 'gun4', KeyP: 'pause' };
   const readKeys = () => {
     const on = (...k) => k.some((c) => keys.has(c));
     input.x = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft');
