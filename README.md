@@ -1,1 +1,37 @@
-# scrapline
+# Scrapline
+
+A first-person wave shooter that runs in iPhone Safari. Built with [three.js](https://threejs.org) and Vite; there is no App Store build, and no Mac is needed.
+
+## Run it
+
+```sh
+npm install
+npm run dev            # then open the "Network" address on a phone on the same Wi-Fi
+npm test               # map, pathfinding, wave and weapon rules
+npm run build          # static site in dist/ (installable, works offline over HTTPS)
+npm run build:single   # the whole game as one file: dist-single/index.html
+```
+
+On iPhone, open the hosted site in Safari and choose Share, then Add to Home Screen, to play without browser bars.
+
+## Controls
+
+| | Touch | Keyboard and mouse |
+|---|---|---|
+| Move | Left thumb, push further to sprint | WASD, Shift to sprint |
+| Look | Drag on the right (also while holding Fire) | Mouse |
+| Fire | Fire button, or auto-fire on target | Left click |
+| Aim | Aim button (toggle) | Hold right click |
+| Jump, reload, swap | Buttons | Space, R, Q |
+
+## Where things are
+
+| File | What it holds |
+|---|---|
+| `src/rules.js` | Weapon, enemy and wave numbers. Start here to tune the game |
+| `src/map.js` | Arena layout (drawn as text), collision, pathfinding |
+| `src/game.js` | Player, enemies, shooting, waves |
+| `src/input.js` | Touch, keyboard and mouse |
+| `src/world.js`, `src/models.js` | Scenery, robots and guns, all built in code |
+| `src/effects.js`, `src/audio.js` | Particles and synthesised sound |
+| `src/main.js` | Rendering, HUD, menus, settings |

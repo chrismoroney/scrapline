@@ -1,0 +1,258 @@
+import '@fontsource/saira-condensed/latin-600.css';
+import '@fontsource/saira-condensed/latin-800.css';
+import './style.css';
+import * as THREE from 'three';
+import { buildWorld } from './world.js';
+import { makeViewmodel } from './models.js';
+import { Game } from './game.js';
+import { initInput, input, lockPointer } from './input.js';
+import { play, setMuted, unlockAudio } from './audio.js';
+import { PLAYER } from './rules.js';
+
+const $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches;
+
+// ---------- saved settings ----------
+const store = {
+  load() {
+    try {
+      return JSON.parse(localStorage.getItem('scrapline')) || {};
+    } catch {
+      return {};
+    }
+  },
+  save() {
+    try {
+      localStorage.setItem('scrapline', JSON.stringify(settings));
+    } catch {
+      /* private mode: play on without saving */
+    }
+  },
+};
+const settings = { sensitivity: 1, autoFire: isTouch, sound: true, best: 0, ...store.load() };
+setMuted(!settings.sound);
+
+// ---------- renderer ----------
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false; // only static scenery casts, so one render is enough
+renderer.shadowMap.needsUpdate = true;
+renderer.autoClear = false;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
+const world = buildWorld(scene);
+const view = makeViewmodel();
+
+let ratio = Math.min(devicePixelRatio || 1, 2);
+let aspect = 1;
+function resize() {
+  const w = canvas.clientWidth || innerWidth;
+  const h = canvas.clientHeight || innerHeight;
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(w, h, false);
+  aspect = camera.aspect = view.camera.aspect = w / h;
+  view.camera.fov = aspect < 1 ? 70 : 52;
+  view.camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(canvas);
+resize();
+
+// ---------- HUD ----------
+let state = 'menu'; // menu | playing | paused | over
+let hitTimer;
+let bannerTimer;
+let noteTimer;
+const restart = (el, cls) => {
+  el.classList.remove(cls);
+  void el.offsetWidth; // restarts the CSS animation
+  el.classList.add(cls);
+};
+const ui = {
+  hitmarker({ head, killed }) {
+    const el = $('hit');
+    el.className = killed ? 'killed' : head ? 'head' : '';
+    restart(el, 'show');
+    clearTimeout(hitTimer);
+    hitTimer = setTimeout(() => el.classList.remove('show'), 180);
+  },
+  damage(angle) {
+    $('from').style.setProperty('--a', `${angle}rad`);
+    restart($('from'), 'show');
+    restart($('hurt'), 'show');
+  },
+  banner(title, sub) {
+    $('banner').firstElementChild.textContent = title;
+    $('banner').lastElementChild.textContent = sub;
+    $('banner').classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 2400);
+  },
+  note(text) {
+    $('note').textContent = text;
+    $('note').classList.add('show');
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => $('note').classList.remove('show'), 1200);
+  },
+  gameOver() {
+    const record = game.score > settings.best;
+    if (record) {
+      settings.best = game.score;
+      store.save();
+    }
+    $('result').textContent = game.score.toLocaleString();
+    $('resultText').textContent = `You reached wave ${game.wave} and scrapped ${game.kills} ${game.kills === 1 ? 'machine' : 'machines'}. ${record ? 'New best score.' : `Best score: ${settings.best.toLocaleString()}.`}`;
+    // let the death register before covering the screen
+    setTimeout(() => state === 'playing' && show('over'), 900);
+  },
+};
+const game = new Game(scene, camera, view, settings, ui);
+
+const shown = {};
+const text = (id, value) => {
+  if (shown[id] !== value) $(id).textContent = shown[id] = value;
+};
+function drawHud() {
+  const g = game.weapon;
+  text('hp', Math.ceil(game.hp));
+  text('ammo', g.reloading ? 'Reloading' : `${g.ammo}`);
+  text('mag', g.reloading ? '' : `/ ${g.def.mag}`);
+  text('gunName', g.def.name);
+  text('score', game.score.toLocaleString());
+  text('left', game.breakIn > 0 ? 'Get ready' : `Wave ${game.wave}, ${game.remaining} left`);
+  $('hpFill').style.transform = `scaleX(${game.hp / PLAYER.hp})`;
+  $('hud').classList.toggle('low', game.hp <= 30);
+  $('hud').classList.toggle('dry', g.ammo <= g.def.mag * 0.2 && !g.reloading);
+  const gap = 5 + (g.def.spread + g.bloom) * (1 - game.zoom * 0.6) * innerHeight * 0.55;
+  $('cross').style.setProperty('--g', `${gap.toFixed(1)}px`);
+  $('cross').classList.toggle('hot', !!game.onTarget);
+  drawRadar();
+}
+
+const radar = $('radar');
+const rc = radar.getContext('2d');
+function drawRadar() {
+  const s = radar.width;
+  const h = s / 2;
+  const range = 34;
+  rc.clearRect(0, 0, s, s);
+  const dot = (p, color, size) => {
+    const dx = p.x - game.pos.x;
+    const dz = p.z - game.pos.z;
+    const a = game.bearing(dx, dz);
+    const d = Math.min(1, Math.hypot(dx, dz) / range) * (h - 14);
+    rc.fillStyle = color;
+    rc.beginPath();
+    rc.arc(h + Math.sin(a) * d, h - Math.cos(a) * d, size, 0, 7);
+    rc.fill();
+  };
+  for (const m of game.medkits.live) dot(m.mesh.position, '#7dffc4', 6);
+  for (const e of game.enemies) if (!e.dead) dot(e.pos, '#ff2e63', e.type === 'brute' ? 12 : 7);
+  rc.fillStyle = '#fff';
+  rc.beginPath();
+  rc.moveTo(h, h - 11);
+  rc.lineTo(h + 8, h + 8);
+  rc.lineTo(h - 8, h + 8);
+  rc.fill();
+}
+
+// ---------- screens ----------
+function show(next) {
+  state = next;
+  resetInput();
+  document.body.dataset.state = next;
+  if (next === 'playing') {
+    if (!isTouch) lockPointer(canvas);
+  } else if (document.pointerLockElement) document.exitPointerLock();
+  if (next === 'menu') $('best').textContent = settings.best ? `Best score: ${settings.best.toLocaleString()}` : '';
+}
+const resetInput = initInput({ layer: $('hud'), stick: $('stick'), canvas, isPlaying: () => state === 'playing' });
+const start = () => {
+  unlockAudio();
+  game.reset();
+  show('playing');
+};
+$('play').onclick = $('again').onclick = start;
+$('resume').onclick = () => {
+  unlockAudio();
+  show('playing');
+};
+$('quit').onclick = $('toMenu').onclick = () => {
+  game.reset();
+  show('menu');
+};
+
+// The same settings controls appear on the menu and the pause screen.
+for (const box of document.querySelectorAll('.settings')) box.append($('settingsTpl').content.cloneNode(true));
+const syncSettings = () => {
+  for (const el of document.querySelectorAll('[data-set]')) {
+    const v = settings[el.dataset.set];
+    if (el.type === 'checkbox') el.checked = v;
+    else el.value = v;
+  }
+};
+document.addEventListener('input', (e) => {
+  const key = e.target.dataset?.set;
+  if (!key) return;
+  settings[key] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value;
+  setMuted(!settings.sound);
+  store.save();
+  syncSettings();
+});
+syncSettings();
+
+const pause = () => state === 'playing' && !game.over && show('paused');
+document.addEventListener('visibilitychange', () => document.hidden && pause());
+addEventListener('blur', pause);
+document.addEventListener('pointerlockchange', () => !document.pointerLockElement && !isTouch && !input.touch && pause());
+// iOS suspends audio after calls or app switches; any tap brings it back
+addEventListener('pointerup', unlockAudio);
+
+// ---------- main loop ----------
+let last = performance.now();
+let slow = 0;
+let menuTime = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const real = (now - last) / 1000;
+  last = now;
+  const dt = Math.min(real, 1 / 25);
+  world.update(now / 1000);
+
+  if (state === 'playing') {
+    if (input.pressed.has('pause')) pause();
+    else game.update(dt);
+    input.pressed.clear();
+    drawHud();
+    // Trade sharpness for speed on phones that can't keep up.
+    slow = real > 1 / 42 && real < 0.2 ? slow + 1 : Math.max(0, slow - 0.5);
+    if (slow > 70 && ratio > 1) {
+      ratio = Math.max(1, ratio - 0.25);
+      slow = 0;
+      resize();
+    }
+  } else if (state === 'menu') {
+    menuTime += dt;
+    const a = 0.75 + Math.sin(menuTime * 0.07) * 0.5;
+    camera.position.set(Math.sin(a) * 25, 7.5, Math.cos(a) * 25);
+    camera.lookAt(0, 6.5, 0);
+  }
+
+  // Keep the horizontal view usable in both orientations.
+  const base = aspect > 1 ? 66 : 82;
+  camera.fov = state === 'menu' ? base : base * (1 - game.zoom * 0.35);
+  camera.updateProjectionMatrix();
+  renderer.clear();
+  renderer.render(scene, camera);
+  if (state === 'playing' || state === 'paused') {
+    renderer.clearDepth();
+    renderer.render(view.scene, view.camera);
+  }
+}
+show('menu');
+requestAnimationFrame(frame);
+
+if (import.meta.env.DEV) window.__game = { game, input, settings, play };
+if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

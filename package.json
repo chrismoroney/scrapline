@@ -1,0 +1,20 @@
+{
+  "name": "scrapline",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node --test test/*.test.js",
+    "build:single": "vite build --mode single"
+  },
+  "dependencies": {
+    "@fontsource/saira-condensed": "^6.0.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}
