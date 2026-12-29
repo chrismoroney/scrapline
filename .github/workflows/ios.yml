@@ -31,6 +31,8 @@ jobs:
             CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO build -quiet
           mkdir -p out/Payload
           cp -R build/device/Build/Products/Release-iphoneos/App.app out/Payload/
+          test -f out/Payload/App.app/public/index.html
+          du -ah out/Payload/App.app | sort -k2
           (cd out && zip -qry Scrapline-unsigned.ipa Payload && rm -r Payload)
       - uses: actions/upload-artifact@v4
         with:
@@ -50,6 +52,8 @@ jobs:
           sleep 25
           xcrun simctl spawn "$ID" launchctl list | grep com.chrismoroney.scrapline
           xcrun simctl io "$ID" screenshot out/simulator.png
+          sips -Z 900 -s format jpeg -s formatOptions 55 out/simulator.png --out small.jpg >/dev/null
+          echo "SHOT_BEGIN"; base64 -b 2000 -i small.jpg; echo "SHOT_END"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
