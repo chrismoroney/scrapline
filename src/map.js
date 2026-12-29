@@ -2,8 +2,9 @@
 export const CELL = 3; // metres per map square
 export const CRATE_H = 1.15;
 export const WALL_H = 4.2;
+export const STORE_H = 3;
 
-// Top half of the arena; the bottom half is its mirror image.
+// Top half of the arena; the bottom half is its mirror image, plus the workshop ('w').
 // '#' wall   'c' crate (low cover, can be jumped on)   'S' enemy spawn   '.' floor
 const HALF = [
   '########################',
@@ -20,6 +21,8 @@ const HALF = [
   '#S.........##.........S#',
 ];
 export const ROWS = [...HALF, ...[...HALF].reverse()];
+// The workshop stands against the south side of the tower, facing where the player starts.
+ROWS[13] = '#......#...ww...#......#';
 export const N = ROWS.length;
 export const HALF_SIZE = (N * CELL) / 2;
 
@@ -27,7 +30,7 @@ export const cellOf = (v) => Math.floor((v + HALF_SIZE) / CELL);
 export const centerOf = (c) => (c + 0.5) * CELL - HALF_SIZE;
 export const at = (cx, cz) => (cx < 0 || cz < 0 || cx >= N || cz >= N ? '#' : ROWS[cz][cx]);
 
-const heights = { '#': WALL_H, c: CRATE_H };
+const heights = { '#': WALL_H, c: CRATE_H, w: STORE_H };
 export const heightAt = (cx, cz) => heights[at(cx, cz)] || 0;
 export const heightAtPos = (x, z) => heightAt(cellOf(x), cellOf(z));
 
@@ -36,6 +39,10 @@ ROWS.forEach((row, cz) =>
   [...row].forEach((ch, cx) => ch === 'S' && SPAWNS.push({ x: centerOf(cx), z: centerOf(cz) })),
 );
 export const PLAYER_START = { x: 0, z: 13.5 };
+
+/** Middle of the workshop's counter. */
+export const STORE = { x: 0, z: 6 };
+export const atStore = (p) => Math.abs(p.x - STORE.x) < 4 && p.z > STORE.z - 1 && p.z < STORE.z + 3.2;
 
 const STEP = 0.15; // ledges this small don't block movement
 

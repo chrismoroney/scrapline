@@ -7,6 +7,7 @@ import { makeViewmodel } from './models.js';
 import { Game } from './game.js';
 import { initInput, input, lockPointer } from './input.js';
 import { play, setMuted, unlockAudio } from './audio.js';
+import { STORE } from './map.js';
 import { FULL_POWER, enemyPower } from './rules.js';
 import { canUpgrade, stock } from './shop.js';
 
@@ -67,6 +68,7 @@ let noteTimer;
 let gainTimer;
 let gained = 0;
 let lastScrap;
+let affordable = false;
 const restart = (el, cls) => {
   el.classList.remove(cls);
   void el.offsetWidth; // restarts the CSS animation
@@ -98,7 +100,6 @@ const ui = {
     clearTimeout(noteTimer);
     noteTimer = setTimeout(() => $('note').classList.remove('show'), 1200);
   },
-  openShop: () => state === 'playing' && show('shop'),
   /** Adds up scrap from quick kills into one number by the crosshair. */
   gain(n) {
     gained = $('gain').classList.contains('show') ? gained + n : n;
@@ -133,13 +134,17 @@ function drawHud() {
   text('gunName', g.def.name);
   text('scrap', game.loadout.scrap.toLocaleString());
   text('bombs', game.loadout.grenades);
-  text('left', game.breakIn > 0 ? 'Get ready' : `Wave ${game.wave}, ${game.remaining} left`);
+  text('left', game.breakIn > 0 ? `Wave ${game.wave + 1} in ${Math.ceil(game.breakIn)}` : `Wave ${game.wave}, ${game.remaining} left`);
   $('hpFill').style.transform = `scaleX(${game.hp / game.maxHp})`;
   $('hud').classList.toggle('low', game.hp <= game.maxHp * 0.3);
   if (lastScrap !== game.loadout.scrap) {
+    const could = affordable;
+    affordable = canUpgrade(game.loadout);
+    if (affordable && !could && game.loadout.scrap > lastScrap) ui.note('You can afford an upgrade');
     lastScrap = game.loadout.scrap;
-    $('shopButton').classList.toggle('ready', canUpgrade(game.loadout));
   }
+  $('shopButton').hidden = !game.atStore;
+  $('nextButton').hidden = game.breakIn <= 0;
   $('grenade').classList.toggle('none', !game.loadout.grenades);
   $('hud').classList.toggle('dry', g.ammo <= g.def.mag * 0.2 && !g.reloading);
   const gap = 5 + (g.def.spread + g.bloom) * (1 - game.zoom * 0.6) * innerHeight * 0.55;
@@ -165,6 +170,11 @@ function drawRadar() {
     rc.arc(h + Math.sin(a) * d, h - Math.cos(a) * d, size, 0, 7);
     rc.fill();
   };
+  // the workshop, as a square so it stands out from the robots
+  const sa = game.bearing(STORE.x - game.pos.x, STORE.z - game.pos.z);
+  const sd = Math.min(1, Math.hypot(STORE.x - game.pos.x, STORE.z - game.pos.z) / range) * (h - 14);
+  rc.fillStyle = '#ffd166';
+  rc.fillRect(h + Math.sin(sa) * sd - 9, h - Math.cos(sa) * sd - 9, 18, 18);
   for (const m of game.medkits.live) dot(m.mesh.position, '#7dffc4', 6);
   for (const e of game.enemies) if (!e.dead) dot(e.pos, '#ff2e63', e.type === 'brute' ? 12 : 7);
   rc.fillStyle = '#fff';
@@ -190,24 +200,18 @@ const resetInput = initInput({ layer: $('hud'), stick: $('stick'), canvas, isPla
 const start = () => {
   unlockAudio();
   game.reset();
-  show('shop');
+  show('playing');
 };
 $('play').onclick = $('again').onclick = start;
 // ---------- shop ----------
 const sign = (n) => `${Math.round((n - 1) * 100)}%`;
 function openShop() {
-  if (game.shopIn > 0) {
-    // opened by hand just after clearing a wave
-    game.shopIn = 0;
-    game.breakIn = 1.5;
-  }
-  const midWave = game.breakIn <= 0;
-  const next = midWave ? game.wave : game.wave + 1;
+  const fighting = game.breakIn <= 0;
+  const next = fighting ? game.wave : game.wave + 1;
   const p = enemyPower(next);
-  if (next === 1 && !midWave) $('shopNext').textContent = 'Pick a gun or some upgrades to start with. Robots drop more scrap, and you can come back here any time.';
-  else if (midWave) $('shopNext').textContent = `The fight is paused. ${game.remaining} ${game.remaining === 1 ? 'robot' : 'robots'} left in wave ${next}.`;
+  if (fighting) $('shopNext').textContent = `The fight is paused. ${game.remaining} ${game.remaining === 1 ? 'robot' : 'robots'} left in wave ${next}.`;
+  else if (next === 1) $('shopNext').textContent = 'Pick a gun or some upgrades to start with. Robots drop more scrap to spend here.';
   else $('shopNext').textContent = `Wave ${next}${next % 5 ? '' : ' brings a heavy unit'}. ${next >= FULL_POWER ? 'Robots are at full strength and won\u2019t get any tougher.' : `Robots have ${sign(p.hp)} more health and hit ${sign(p.damage)} harder than in wave 1.`}`;
-  $('go').textContent = `${midWave ? 'Back to' : 'Start'} wave ${next}`;
   drawShop();
   $('shop').scrollTop = 0;
 }
@@ -286,7 +290,7 @@ function frame(now) {
 
   if (state === 'playing') {
     if (input.pressed.has('pause')) pause();
-    else if (input.pressed.has('shop') && !game.over) show('shop');
+    else if (input.pressed.has('shop') && game.atStore) show('shop');
     else game.update(dt);
     input.pressed.clear();
     drawHud();

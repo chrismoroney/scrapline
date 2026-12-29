@@ -35,8 +35,9 @@ b { font-weight: 800; }
 .status b { font-size: 30px; }
 .status p { color: #ffd9a0; }
 .top button { width: 46px; height: 46px; }
-#hud #shopButton { width: auto; padding: 0 18px; border-radius: 23px; font-weight: 800; }
-#hud #shopButton.ready { background: #ffd9a0; color: var(--dark); box-shadow: none; text-shadow: none; }
+#hud #nextButton { width: auto; padding: 0 18px; border-radius: 23px; font-weight: 800; }
+#hud #shopButton { left: 50%; top: 64%; transform: translateX(-50%); height: 50px; padding: 0 24px; border-radius: 25px; font-weight: 800; font-size: 21px; white-space: nowrap; background: #ffd166; color: var(--dark); box-shadow: 0 2px 10px #2a151280; text-shadow: none; }
+#hud button[hidden] { display: none; }
 #gain { left: calc(50% + 46px); top: calc(50% - 44px); font-size: 22px; font-weight: 800; color: #ffd9a0; white-space: nowrap; opacity: 0; transition: opacity .2s; }
 
 #cross, #hit, #from { left: 50%; top: 50%; }
@@ -61,7 +62,7 @@ b { font-weight: 800; }
 
 #banner { left: 0; right: 0; top: 21%; text-align: center; display: grid; opacity: 0; transition: opacity .25s; }
 #banner b { font-size: clamp(38px, 9vmin, 64px); line-height: 1; }
-#note { left: 0; right: 0; top: 60%; text-align: center; color: #7dffc4; font-size: 22px; opacity: 0; transition: opacity .2s; }
+#note { left: 0; right: 0; top: 36%; text-align: center; color: #7dffc4; font-size: 22px; opacity: 0; transition: opacity .2s; }
 #banner.show, #note.show, #gain.show { opacity: 1; }
 
 #stick { left: 0; top: 0; width: 0; height: 0; opacity: 0; }

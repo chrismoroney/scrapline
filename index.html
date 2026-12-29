@@ -27,12 +27,13 @@
   <div class="top">
     <canvas id="radar" width="200" height="200"></canvas>
     <div class="status"><p><b id="scrap">0</b> scrap</p><span id="left"></span></div>
-    <button data-act="shop" id="shopButton">Workshop</button>
+    <button data-act="next" id="nextButton" hidden>Start now</button>
     <button data-act="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
   </div>
   <div id="banner"><b></b><span></span></div>
   <div id="note"></div>
   <div id="gain"></div>
+  <button data-act="shop" id="shopButton" hidden>Open Workshop</button>
   <div id="stick"><i></i></div>
   <div class="health"><b id="hp">100</b><div><i id="hpFill"></i></div></div>
   <div class="gun"><span id="gunName"></span><p><b id="ammo"></b> <span id="mag"></span></p></div>
@@ -56,7 +57,7 @@
   <div class="side">
     <div class="settings"></div>
     <p class="help touch">Left thumb moves; push further to sprint. Right thumb looks. Turn your phone sideways for more room.</p>
-    <p class="help mouse">WASD to move, mouse to aim, click to fire, right-click to zoom. Space jumps, R reloads, Q swaps guns, G throws a grenade, Shift sprints.</p>
+    <p class="help mouse">WASD to move, mouse to aim, click to fire, right-click to zoom. Space jumps, R reloads, Q swaps guns, G throws a grenade, E opens the Workshop, Shift sprints.</p>
   </div>
 </section>
 
@@ -66,7 +67,7 @@
 </section>
 
 <section id="shop">
-  <header><div><h2>Workshop</h2><p id="wallet"></p></div><button id="go" class="go"></button></header>
+  <header><div><h2>Workshop</h2><p id="wallet"></p></div><button id="go" class="go">Leave</button></header>
   <p id="shopNext"></p>
   <div id="shelves"></div>
 </section>
