@@ -1,6 +1,6 @@
 # Scrapline
 
-A first-person wave shooter for iPhone, as a native app and on the web. Built with [three.js](https://threejs.org), Vite and [Capacitor](https://capacitorjs.com).
+A first-person wave shooter for iPhone, as a native app and on the web. The game is built with [three.js](https://threejs.org) and Vite; the iPhone app is a small SwiftUI app with the game inside, so it works offline.
 
 ## Run it
 
@@ -14,11 +14,18 @@ npm run build:single   # the whole game as one file: dist-single/index.html
 
 On iPhone, open the hosted site in Safari and choose Share, then Add to Home Screen, to play without browser bars.
 
-## iPhone app
+## Run it on an iPhone
 
-`ios/` is a native Xcode project with the game bundled inside, so it runs without a connection. The **iOS app** workflow builds it on GitHub's Macs, launches it in a simulator, and attaches `Scrapline-unsigned.ipa` to the run. Apple requires an app to be signed before an iPhone will install it.
+You need a Mac with Xcode 26 and an iPhone on iOS 17 or later.
 
-On a Mac with Xcode: `npm install && npm run ios && npx cap open ios`, choose your Apple ID under Signing, then press Run.
+1. Open `ios/Scrapline.xcodeproj`.
+2. Select the **Scrapline** target, then **Signing & Capabilities**, and choose your Apple ID under **Team**.
+3. Connect the iPhone by cable, tap **Trust**, and turn on **Settings > Privacy & Security > Developer Mode**.
+4. Choose the iPhone at the top of the window and press **Run**.
+
+With a free Apple account the app stops opening after 7 days. Press Run again to renew it.
+
+After changing anything in `src`, run `npm run ios` to put the new version of the game in the app.
 
 ## Controls
 
