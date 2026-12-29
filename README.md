@@ -35,13 +35,17 @@ After changing anything in `src`, run `npm run ios` to put the new version of th
 | Look | Drag on the right (also while holding Fire) | Mouse |
 | Fire | Fire button, or auto-fire on target | Left click |
 | Aim | Aim button (toggle) | Hold right click |
-| Jump, reload, swap | Buttons | Space, R, Q |
+| Jump, reload, swap | Buttons | Space, R, Q (or 1 to 5) |
+| Throw a grenade | Grenade button | G |
+
+Robots drop scrap. Between waves, spend it in the workshop on new guns, weapon upgrades, armor and grenades. Robots get tougher until wave 16, then stay at that strength.
 
 ## Where things are
 
 | File | What it holds |
 |---|---|
 | `src/rules.js` | Weapon, enemy and wave numbers. Start here to tune the game |
+| `src/shop.js` | Prices, upgrades and what they do |
 | `src/map.js` | Arena layout (drawn as text), collision, pathfinding |
 | `src/game.js` | Player, enemies, shooting, waves |
 | `src/input.js` | Touch, keyboard and mouse |

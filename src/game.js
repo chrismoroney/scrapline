@@ -4,8 +4,9 @@ import { input } from './input.js';
 import { play } from './audio.js';
 import { Effects, Pool } from './effects.js';
 import { makeEnemy } from './models.js';
-import { SPAWNS, PLAYER_START, HALF_SIZE, canSee, flowField, groundUnder, heightAtPos, nextWaypoint, raycast, slide } from './map.js';
-import { ENEMIES, Gun, MAX_ALIVE, PLAYER, WEAPONS, damageAt, pick, waveHealth, waveList } from './rules.js';
+import { SPAWNS, PLAYER_START, HALF_SIZE, bounce, canSee, flowField, groundUnder, heightAtPos, nextWaypoint, raycast, slide } from './map.js';
+import { ENEMIES, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, WEAPONS, damageAt, enemyPower, maxAlive, pick, waveBonus, waveList } from './rules.js';
+import { buy, grenadeDamage, gunStats, maxGrenades, maxHp, moveSpeed, newLoadout } from './shop.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -25,6 +26,16 @@ export class Game {
       g.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.2), cross), new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), cross));
       return g;
     });
+    this.bombs = new Pool(scene, 16, () => {
+      const g = new THREE.Group();
+      g.add(
+        new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), new THREE.MeshLambertMaterial({ color: '#34303c' })),
+        new THREE.Mesh(new THREE.CylinderGeometry(0.157, 0.157, 0.06, 10), new THREE.MeshBasicMaterial({ color: '#ffd166' })),
+      );
+      return g;
+    });
+    this.blasts = new Pool(scene, 10, () =>
+      new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color: '#ffb45c', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
     this.enemies = [];
     this.reset();
   }
@@ -34,19 +45,31 @@ export class Game {
     this.enemies = [];
     this.shots.clear();
     this.medkits.clear();
+    this.bombs.clear();
+    this.blasts.clear();
+    this.loadout = newLoadout();
     this.pos = new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z);
     Object.assign(this, {
-      vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, hp: PLAYER.hp, grounded: true,
+      vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, grounded: true,
       score: 0, kills: 0, wave: 0, queue: [], spawnIn: 0, breakIn: 1.5, over: false,
-      time: 0, bob: 0, zoom: 0, shake: 0, gun: 0, swap: 0, kickback: 0, fieldIn: 0, autoHold: 0,
+      time: 0, bob: 0, zoom: 0, shake: 0, gun: 0, swap: 0, kickback: 0, fieldIn: 0, autoHold: 0, throwIn: 0, shopIn: 0,
     });
-    this.guns = WEAPONS.map((d) => new Gun(d));
+    this.guns = WEAPONS.map((d) => new Gun(gunStats(d, this.loadout)));
     this.field = flowField(this.pos.x, this.pos.z);
     this.placeCamera(0);
   }
 
   get eye() {
     return this.camera.position;
+  }
+  get hp() {
+    return this.loadout.hp;
+  }
+  set hp(v) {
+    this.loadout.hp = v;
+  }
+  get maxHp() {
+    return maxHp(this.loadout);
   }
   get weapon() {
     return this.guns[this.gun];
@@ -70,6 +93,7 @@ export class Game {
     this.enemies = this.enemies.filter((e) => !e.gone);
     this.updateShots(dt);
     this.updateMedkits(dt);
+    this.updateBombs(dt);
     this.fx.update(dt);
   }
 
@@ -81,7 +105,7 @@ export class Game {
 
   look() {
     // Slow the turn a little while the crosshair is over an enemy, so touch aiming "sticks".
-    let k = this.settings.sensitivity * (1 - this.zoom * 0.45);
+    let k = this.settings.sensitivity * (1 - this.zoom * (this.weapon.def.zoom ? 0.65 : 0.45));
     if (input.touch && (input.lookX || input.lookY)) {
       const d = this.forward(v1);
       if (pick(this.eye, d, this.enemies, raycast(this.eye, d, 60), 2)) k *= 0.55;
@@ -98,7 +122,7 @@ export class Game {
       x /= len;
       y /= len;
     }
-    const speed = (input.sprint && y < 0 ? PLAYER.sprint : PLAYER.walk) * (1 - this.zoom * 0.4);
+    const speed = (input.sprint && y < 0 ? PLAYER.sprint : PLAYER.walk) * (1 - this.zoom * 0.4) * moveSpeed(this.loadout);
     const s = Math.sin(this.yaw);
     const c = Math.cos(this.yaw);
     const ease = 1 - Math.exp(-(this.grounded ? 14 : 4) * dt);
@@ -152,9 +176,10 @@ export class Game {
   shoot(dt) {
     for (const g of this.guns) if (g.update(dt) && g === this.weapon) play('ready');
     const press = input.pressed;
-    if (press.has('swap')) this.selectGun(1 - this.gun);
-    if (press.has('gun0')) this.selectGun(0);
-    if (press.has('gun1')) this.selectGun(1);
+    if (press.has('swap')) this.selectGun(this.nextGun());
+    WEAPONS.forEach((_, i) => press.has('gun' + i) && this.selectGun(i));
+    this.throwIn -= dt;
+    if (press.has('grenade') && this.throwIn <= 0) this.throwGrenade();
     const g = this.weapon;
     if (press.has('reload') && g.reload()) play('reload');
 
@@ -175,6 +200,7 @@ export class Game {
     play('shot' + this.gun);
     this.flashFor = 0.045;
     this.view.flash.rotation.z = rand(0, 3);
+    this.view.flash.position.z = this.view.muzzles[this.gun];
     this.kickback = Math.min(0.14, this.kickback + g.def.kick * 3.2);
     this.recoil = Math.min(0.09, this.recoil + g.def.kick);
     const base = v1.clone();
@@ -182,20 +208,29 @@ export class Game {
     const up = v3.crossVectors(right, base).clone();
     const muzzle = this.eye.clone().addScaledVector(base, 0.9).addScaledVector(right, 0.2 * (1 - this.zoom)).addScaledVector(up, -0.16);
     const spread = (g.def.spread + g.bloom) * (1 - this.zoom * 0.6);
+    if (g.def.launch) {
+      this.lob(muzzle, base.clone().addScaledVector(up, 0.07), g.def.launch, { damage: g.def.damage, blast: g.def.blast, fuse: 4, contact: true });
+      return;
+    }
     let struck = null;
     for (let i = 0; i < g.def.pellets; i++) {
       const a = rand(0, Math.PI * 2);
       const m = Math.sqrt(Math.random()) * spread;
       const d = base.clone().addScaledVector(right, Math.cos(a) * m).addScaledVector(up, Math.sin(a) * m).normalize();
       const wall = raycast(this.eye, d, 90);
-      const hit = pick(this.eye, d, this.enemies, wall, pad);
+      let targets = this.enemies;
+      let hit = null;
+      let left = g.def.pierce || 1;
+      while (left && (hit = pick(this.eye, d, targets, wall, pad))) {
+        const { enemy, head, t } = hit;
+        this.fx.burst(this.eye.clone().addScaledVector(d, t), head ? '#ffe28a' : '#ff9d5c', 3, 4);
+        const killed = this.hurtEnemy(enemy, damageAt(g.def, t, head), head);
+        struck = { head: head || struck?.head, killed: killed || struck?.killed };
+        if (--left) targets = targets.filter((e) => e !== enemy);
+      }
       const end = this.eye.clone().addScaledVector(d, hit ? hit.t : wall);
       this.fx.tracer(muzzle, end);
-      if (hit) {
-        this.fx.burst(end, hit.head ? '#ffe28a' : '#ff9d5c', 3, 4);
-        const killed = this.hurtEnemy(hit.enemy, damageAt(g.def, hit.t, hit.head));
-        struck = { head: hit.head || struck?.head, killed: killed || struck?.killed };
-      } else if (wall < 89) this.fx.burst(end, '#e9c19a', g.def.pellets > 1 ? 2 : 4, 2.6, 0.06);
+      if (!hit && wall < 89) this.fx.burst(end, '#e9c19a', g.def.pellets > 1 ? 2 : 4, 2.6, 0.06);
     }
     if (struck) {
       this.ui.hitmarker(struck);
@@ -203,12 +238,105 @@ export class Game {
     }
   }
 
+  /** Index of the next weapon the player owns. */
+  nextGun() {
+    let i = this.gun;
+    do i = (i + 1) % WEAPONS.length;
+    while (!(WEAPONS[i].id in this.loadout.guns));
+    return i;
+  }
+
   selectGun(i) {
-    if (i === this.gun) return;
+    if (i === this.gun || !(WEAPONS[i].id in this.loadout.guns)) return;
     this.weapon.reloading = 0;
     this.gun = i;
     this.swap = 1;
     play('reload');
+  }
+
+  /** Spends scrap in the shop and applies what was bought. */
+  buy(id) {
+    if (!buy(this.loadout, id)) return false;
+    this.guns.forEach((g, i) => g.tune(gunStats(WEAPONS[i], this.loadout)));
+    const i = WEAPONS.findIndex((w) => id === `gun:${w.id}`);
+    if (i >= 0) this.selectGun(i);
+    play('buy');
+    return true;
+  }
+
+  // ---------- grenades ----------
+
+  throwGrenade() {
+    if (!this.loadout.grenades) {
+      play('empty');
+      this.ui.note('No grenades left');
+      return;
+    }
+    this.loadout.grenades--;
+    this.throwIn = 0.5;
+    const d = this.forward(v1).clone();
+    const from = this.eye.clone().addScaledVector(d, 0.3);
+    d.y += 0.28;
+    this.lob(from, d, GRENADE.speed, { damage: grenadeDamage(this.loadout), blast: GRENADE.blast, fuse: GRENADE.fuse });
+    this.swap = Math.max(this.swap, 0.6);
+    play('throw');
+  }
+
+  lob(from, dir, speed, info) {
+    const b = this.bombs.take();
+    b.mesh.position.copy(from);
+    b.vel.copy(dir).normalize().multiplyScalar(speed);
+    Object.assign(b, { contact: false }, info);
+  }
+
+  updateBombs(dt) {
+    this.bombs.update((b) => {
+      const p = b.mesh.position;
+      b.fuse -= dt;
+      let boom = b.fuse <= 0;
+      for (let i = 0; i < 3 && !boom; i++) {
+        const touched = bounce(p, b.vel, dt / 3, 16);
+        boom = (b.contact && touched) || this.enemies.some((e) => !e.dead && e.def.hit.some((s) => Math.hypot(p.x - e.pos.x, p.y - e.pos.y - s.y, p.z - e.pos.z) < s.r + 0.2));
+      }
+      b.mesh.rotation.x += dt * 9;
+      b.mesh.rotation.z += dt * 6;
+      if (boom) this.explode(p.clone(), b.blast, b.damage);
+      return !boom;
+    });
+    this.blasts.update((b) => {
+      b.life -= dt;
+      const k = Math.max(0, b.life / 0.35);
+      b.mesh.scale.setScalar(b.size * (1 - k * k * 0.75));
+      b.mesh.material.opacity = k * 0.7;
+      return b.life > 0;
+    });
+  }
+
+  explode(at, radius, damage) {
+    at.y += 0.25;
+    const b = this.blasts.take();
+    b.mesh.position.copy(at);
+    b.life = 0.35;
+    b.size = radius * 0.8;
+    this.fx.burst(at, '#ffd166', 16, 11, 0.16);
+    this.fx.burst(at, '#6b4a3c', 16, 7, 0.24);
+    this.shake = Math.max(this.shake, Math.min(1.6, 9 / (1 + at.distanceTo(this.eye))));
+    play('boom');
+    let struck = null;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      // Measured to the closest part of the body; any part in view of the blast counts.
+      let gap = Infinity;
+      for (const s of e.def.hit) {
+        const c = { x: e.pos.x, y: e.pos.y + s.y, z: e.pos.z };
+        const d = Math.max(0, Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) - s.r);
+        if (d < gap && d < radius && canSee(at, c)) gap = d;
+      }
+      if (gap === Infinity) continue;
+      const killed = this.hurtEnemy(e, damage * (1 - 0.6 * (gap / radius)));
+      struck = { killed: killed || struck?.killed };
+    }
+    if (struck) this.ui.hitmarker(struck);
   }
 
   hurtPlayer(amount, from) {
@@ -236,6 +364,14 @@ export class Game {
   // ---------- waves ----------
 
   runWaves(dt) {
+    if (this.over) return;
+    if (this.shopIn > 0) {
+      if ((this.shopIn -= dt) <= 0) {
+        this.breakIn = 1.5;
+        this.ui.openShop();
+      }
+      return;
+    }
     if (this.breakIn > 0) {
       if ((this.breakIn -= dt) > 0) return;
       this.wave++;
@@ -247,15 +383,19 @@ export class Game {
     }
     const alive = this.enemies.filter((e) => !e.dead).length;
     if (this.queue.length) {
-      if ((this.spawnIn -= dt) <= 0 && alive < MAX_ALIVE) {
+      if ((this.spawnIn -= dt) <= 0 && alive < maxAlive(this.wave)) {
         this.spawn(this.queue.shift());
         this.spawnIn = Math.max(0.35, 1.3 - this.wave * 0.07);
       }
     } else if (!alive) {
-      this.breakIn = 4;
+      const l = this.loadout;
+      const bonus = waveBonus(this.wave);
+      this.shopIn = 2;
       this.score += this.wave * 100;
-      this.hp = Math.min(PLAYER.hp, this.hp + 25);
-      this.ui.banner('Wave cleared', `+${this.wave * 100} points, +25 health`);
+      l.scrap += bonus;
+      l.hp = Math.min(this.maxHp, l.hp + 25);
+      l.grenades = Math.min(maxGrenades(l), l.grenades + GRENADE.perWave);
+      this.ui.banner('Wave cleared', `+${bonus} scrap, +25 health, +1 grenade`);
       play('heal');
     }
   }
@@ -269,7 +409,8 @@ export class Game {
     model.root.position.copy(pos);
     model.blob.scale.setScalar(def.radius * 1.25);
     this.scene.add(model.root, model.blob);
-    const e = { type, def, model, pos, hp: def.hp * waveHealth(this.wave), yaw: 0, age: 0, step: rand(0, 6), wait: rand(0.6, 1.6), burst: 0, burstIn: 0, flash: 0, dead: false, sees: false, seeIn: rand(0, 0.2), strafe: Math.random() < 0.5 ? 1 : -1, strafeIn: 1 };
+    const power = enemyPower(this.wave);
+    const e = { type, def, model, pos, power, hp: def.hp * power.hp, yaw: 0, age: 0, step: rand(0, 6), wait: rand(0.6, 1.6), burst: 0, burstIn: 0, flash: 0, dead: false, sees: false, seeIn: rand(0, 0.2), strafe: Math.random() < 0.5 ? 1 : -1, strafeIn: 1 };
     this.enemies.push(e);
     return e;
   }
@@ -336,7 +477,7 @@ export class Game {
         mz += (oz / gap) * (1 - gap / min) * 2;
       }
     }
-    const v = def.speed * pace * dt;
+    const v = def.speed * e.power.speed * pace * dt;
     slide(pos, mx * v, mz * v, def.radius, 0);
 
     const faceX = e.sees ? dx : mx;
@@ -361,7 +502,7 @@ export class Game {
       e.wait -= dt;
       if (e.wait <= 0 && dist < def.reach && this.pos.y < 2.2 && e.sees) {
         e.wait = def.cooldown;
-        this.hurtPlayer(def.damage, e.pos);
+        this.hurtPlayer(def.damage * e.power.damage, e.pos);
       }
       return;
     }
@@ -374,7 +515,7 @@ export class Game {
       const err = dist * 0.045;
       s.vel.set(this.pos.x + rand(-err, err), this.pos.y + 1.15 + rand(-err, err) * 0.4, this.pos.z + rand(-err, err)).sub(s.mesh.position).setLength(def.shot);
       s.life = 5;
-      s.damage = def.damage;
+      s.damage = def.damage * e.power.damage;
       play('zap');
       return;
     }
@@ -387,7 +528,7 @@ export class Game {
     }
   }
 
-  hurtEnemy(e, damage) {
+  hurtEnemy(e, damage, head) {
     if (e.dead) return false;
     e.hp -= damage;
     e.flash = 0.06;
@@ -397,6 +538,7 @@ export class Game {
     e.dying = 0;
     this.kills++;
     this.score += e.def.score;
+    this.loadout.scrap += e.def.scrap + (head ? HEADSHOT_SCRAP : 0);
     const c = e.pos.clone().setY(e.pos.y + (e.def.fly ? 0 : e.def.hit[0].y));
     this.fx.burst(c, '#ff2e63', 10, 6, 0.12);
     this.fx.burst(c, '#57505f', 14, 5, 0.16);
@@ -431,8 +573,8 @@ export class Game {
       m.life -= dt;
       m.mesh.rotation.y += dt * 2.5;
       m.mesh.visible = m.life > 4 || m.life % 0.4 > 0.15;
-      if (this.hp < PLAYER.hp && this.hp > 0 && m.mesh.position.distanceTo(v1.copy(this.pos).setY(0.8)) < 1.5) {
-        this.hp = Math.min(PLAYER.hp, this.hp + 30);
+      if (this.hp < this.maxHp && this.hp > 0 && m.mesh.position.distanceTo(v1.copy(this.pos).setY(0.8)) < 1.5) {
+        this.hp = Math.min(this.maxHp, this.hp + 30);
         play('heal');
         this.ui.note('+30 health');
         return false;

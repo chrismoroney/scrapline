@@ -7,7 +7,8 @@ import { makeViewmodel } from './models.js';
 import { Game } from './game.js';
 import { initInput, input, lockPointer } from './input.js';
 import { play, setMuted, unlockAudio } from './audio.js';
-import { PLAYER } from './rules.js';
+import { FULL_POWER, enemyPower } from './rules.js';
+import { stock } from './shop.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -59,7 +60,7 @@ new ResizeObserver(resize).observe(canvas);
 resize();
 
 // ---------- HUD ----------
-let state = 'menu'; // menu | playing | paused | over
+let state = 'menu'; // menu | playing | paused | shop | over
 let hitTimer;
 let bannerTimer;
 let noteTimer;
@@ -94,6 +95,7 @@ const ui = {
     clearTimeout(noteTimer);
     noteTimer = setTimeout(() => $('note').classList.remove('show'), 1200);
   },
+  openShop: () => state === 'playing' && show('shop'),
   gameOver() {
     const record = game.score > settings.best;
     if (record) {
@@ -118,10 +120,12 @@ function drawHud() {
   text('ammo', g.reloading ? 'Reloading' : `${g.ammo}`);
   text('mag', g.reloading ? '' : `/ ${g.def.mag}`);
   text('gunName', g.def.name);
-  text('score', game.score.toLocaleString());
+  text('scrap', game.loadout.scrap.toLocaleString());
+  text('bombs', game.loadout.grenades);
   text('left', game.breakIn > 0 ? 'Get ready' : `Wave ${game.wave}, ${game.remaining} left`);
-  $('hpFill').style.transform = `scaleX(${game.hp / PLAYER.hp})`;
-  $('hud').classList.toggle('low', game.hp <= 30);
+  $('hpFill').style.transform = `scaleX(${game.hp / game.maxHp})`;
+  $('hud').classList.toggle('low', game.hp <= game.maxHp * 0.3);
+  $('grenade').classList.toggle('none', !game.loadout.grenades);
   $('hud').classList.toggle('dry', g.ammo <= g.def.mag * 0.2 && !g.reloading);
   const gap = 5 + (g.def.spread + g.bloom) * (1 - game.zoom * 0.6) * innerHeight * 0.55;
   $('cross').style.setProperty('--g', `${gap.toFixed(1)}px`);
@@ -164,6 +168,7 @@ function show(next) {
   if (next === 'playing') {
     if (!isTouch) lockPointer(canvas);
   } else if (document.pointerLockElement) document.exitPointerLock();
+  if (next === 'shop') openShop();
   if (next === 'menu') $('best').textContent = settings.best ? `Best score: ${settings.best.toLocaleString()}` : '';
 }
 const resetInput = initInput({ layer: $('hud'), stick: $('stick'), canvas, isPlaying: () => state === 'playing' });
@@ -173,6 +178,43 @@ const start = () => {
   show('playing');
 };
 $('play').onclick = $('again').onclick = start;
+// ---------- shop ----------
+const sign = (n) => `${Math.round((n - 1) * 100)}%`;
+function openShop() {
+  const next = game.wave + 1;
+  const p = enemyPower(next);
+  $('shopNext').textContent = `Wave ${next}${next % 5 ? '' : ' brings a heavy unit'}. ${next >= FULL_POWER ? 'Robots are at full strength and won\u2019t get any tougher.' : `Robots have ${sign(p.hp)} more health and hit ${sign(p.damage)} harder than in wave 1.`}`;
+  $('go').textContent = `Start wave ${next}`;
+  drawShop();
+  $('shop').scrollTop = 0;
+}
+function drawShop() {
+  const { scrap } = game.loadout;
+  $('wallet').textContent = `${scrap.toLocaleString()} scrap`;
+  $('shelves').innerHTML = Object.entries(stock(game.loadout))
+    .map(([title, items]) => `<h3>${title}</h3><div class="grid">${items
+      .map((i) => `<button data-buy="${i.id}" ${i.cost === null ? 'disabled' : ''} class="${i.cost > scrap ? 'poor' : ''}">
+        <b>${i.name}</b><span>${i.detail}</span>
+        ${i.level === null ? '' : `<i class="pips" role="img" aria-label="Level ${i.level} of ${i.max}">${'<s class="on"></s>'.repeat(i.level)}${'<s></s>'.repeat(i.max - i.level)}</i>`}
+        <em>${i.cost === null ? 'Full' : `${i.action} ${i.cost.toLocaleString()}`}</em></button>`)
+      .join('')}</div>`)
+    .join('');
+}
+$('shelves').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-buy]')?.dataset.buy;
+  if (!id) return;
+  const bought = game.buy(id);
+  if (bought) drawShop();
+  const card = document.querySelector(`[data-buy="${id}"]`);
+  if (!bought) play('empty');
+  restart(card, bought ? 'bought' : 'no');
+  card.focus({ preventScroll: true });
+});
+$('go').onclick = () => {
+  unlockAudio();
+  show('playing');
+};
+
 $('resume').onclick = () => {
   unlockAudio();
   show('playing');
@@ -240,11 +282,11 @@ function frame(now) {
 
   // Keep the horizontal view usable in both orientations.
   const base = aspect > 1 ? 66 : 82;
-  camera.fov = state === 'menu' ? base : base * (1 - game.zoom * 0.35);
+  camera.fov = state === 'menu' ? base : base * (1 - game.zoom * (game.weapon.def.zoom || 0.35));
   camera.updateProjectionMatrix();
   renderer.clear();
   renderer.render(scene, camera);
-  if (state === 'playing' || state === 'paused') {
+  if (state === 'playing' || state === 'paused' || state === 'shop') {
     renderer.clearDepth();
     renderer.render(view.scene, view.camera);
   }

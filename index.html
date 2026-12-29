@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Scrapline</title>
-<meta name="claude:search" content="Scrapline is a 3D first-person shooter for iPhone and desktop browsers. The player holds a desert relay station at sunset against waves of robots, with a floating thumbstick, drag to look, two guns, auto-fire, a radar and saved best score. A wave survival arena FPS.">
+<meta name="claude:search" content="Scrapline is a 3D first-person shooter for iPhone and desktop browsers. The player holds a desert relay station at sunset against waves of robots, with a floating thumbstick and drag to look, throws grenades, and spends scrap between waves on new guns and upgrades. A wave survival arena FPS in the style of a zombies mode.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1f5f73">
 <!-- web-only -->
@@ -26,7 +26,7 @@
   <div id="from"></div>
   <div class="top">
     <canvas id="radar" width="200" height="200"></canvas>
-    <div class="status"><b id="score">0</b><span id="left"></span></div>
+    <div class="status"><p><b id="scrap">0</b> scrap</p><span id="left"></span></div>
     <button data-act="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
   </div>
   <div id="banner"><b></b><span></span></div>
@@ -39,6 +39,7 @@
     <button data-act="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 4l8 9h-5v7H9v-7H4z"/></svg></button>
     <button data-act="reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M12 5V1.500L18 6.500l-6 5V8a5 5 0 1 0 5 5h3a8 8 0 1 1-8-8z"/></svg></button>
     <button data-act="swap" aria-label="Swap weapon"><svg viewBox="0 0 24 24"><path d="M7 3l-5 5 5 5V9.500h13v-3H7zM17 11l5 5-5 5v-3.500H4v-3h13z"/></svg></button>
+    <button data-act="grenade" id="grenade" aria-label="Throw grenade"><svg viewBox="0 0 24 24"><path d="M9.500 2h5v2.200l3.800 1.300-.8 2.300-3.400-1.100a7.200 7.200 0 1 1-4.600 0zM7.600 12.400l1.700 1a3.200 3.200 0 0 1 2.700-1.600V9.800a5.200 5.200 0 0 0-4.400 2.600z"/></svg><u id="bombs">2</u></button>
     <button data-act="aim" aria-label="Aim"><svg viewBox="0 0 24 24"><path d="M10.700 1h2.600v3.200a8 8 0 0 1 6.500 6.500H23v2.600h-3.200a8 8 0 0 1-6.500 6.500V23h-2.600v-3.200a8 8 0 0 1-6.500-6.500H1v-2.600h3.200a8 8 0 0 1 6.500-6.500zM12 6.700a5.300 5.300 0 1 0 0 10.600 5.300 5.300 0 0 0 0-10.600zm0 3.500a1.800 1.800 0 1 1 0 3.600 1.800 1.800 0 0 1 0-3.600z"/></svg></button>
   </div>
 </div>
@@ -46,19 +47,25 @@
 <section id="menu">
   <div>
     <h1>Scrapline</h1>
-    <p class="lead">The machines want the relay tower. Hold it for as many waves as you can.</p>
+    <p class="lead">The machines want the relay tower. Hold it wave after wave, and spend their scrap on better guns.</p>
     <div class="row"><button id="play" class="go">Play</button><span id="best"></span></div>
   </div>
   <div class="side">
     <div class="settings"></div>
     <p class="help touch">Left thumb moves; push further to sprint. Right thumb looks. Turn your phone sideways for more room.</p>
-    <p class="help mouse">WASD to move, mouse to aim, click to fire, right-click to zoom. Space jumps, R reloads, Q swaps guns, Shift sprints.</p>
+    <p class="help mouse">WASD to move, mouse to aim, click to fire, right-click to zoom. Space jumps, R reloads, Q swaps guns, G throws a grenade, Shift sprints.</p>
   </div>
 </section>
 
 <section id="paused">
   <div><h2>Paused</h2><div class="row"><button id="resume" class="go">Resume</button><button id="quit" class="alt">Quit</button></div></div>
   <div class="side"><div class="settings"></div></div>
+</section>
+
+<section id="shop">
+  <header><div><h2>Workshop</h2><p id="wallet"></p></div><button id="go" class="go"></button></header>
+  <p id="shopNext"></p>
+  <div id="shelves"></div>
 </section>
 
 <section id="over">
