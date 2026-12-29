@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Check that the iPhone app has the latest game
+        run: |
+          npm run ios
+          git diff --exit-code --stat ios/App/Game.html || { echo "::error::Run 'npm run ios' and commit ios/App/Game.html"; exit 1; }
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and launch in the simulator
+        run: |
+          set -o pipefail
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcodebuild build -project ios/Scrapline.xcodeproj -scheme Scrapline \
+            -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build | xcbeautify --renderer github-actions
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" build/Build/Products/Debug-iphonesimulator/Scrapline.app
+          xcrun simctl launch "$udid" com.chrismoroney.scrapline
+          sleep 25
+          xcrun simctl spawn "$udid" launchctl list | grep com.chrismoroney.scrapline
+          xcrun simctl io "$udid" screenshot screen.png
+          sips -Z 900 -s format jpeg -s formatOptions 55 screen.png --out small.jpg >/dev/null
+          echo SHOT_BEGIN; base64 -b 2000 -i small.jpg; echo SHOT_END
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: screen.png
