@@ -38,7 +38,7 @@ After changing anything in `src`, run `npm run ios` to put the new version of th
 | Jump, reload, swap | Buttons | Space, R, Q (or 1 to 5) |
 | Throw a grenade | Grenade button | G |
 
-Robots drop scrap. Between waves, spend it in the workshop on new guns, weapon upgrades, armor and grenades. Robots get tougher until wave 16, then stay at that strength.
+Robots drop scrap. You start with some, and can spend it before wave 1, between waves or any time from the Workshop button (B) on new guns, weapon upgrades, armor and grenades. Robots get tougher until wave 16, then stay at that strength.
 
 ## Where things are
 

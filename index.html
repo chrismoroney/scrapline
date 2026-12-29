@@ -27,10 +27,12 @@
   <div class="top">
     <canvas id="radar" width="200" height="200"></canvas>
     <div class="status"><p><b id="scrap">0</b> scrap</p><span id="left"></span></div>
+    <button data-act="shop" id="shopButton">Workshop</button>
     <button data-act="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
   </div>
   <div id="banner"><b></b><span></span></div>
   <div id="note"></div>
+  <div id="gain"></div>
   <div id="stick"><i></i></div>
   <div class="health"><b id="hp">100</b><div><i id="hpFill"></i></div></div>
   <div class="gun"><span id="gunName"></span><p><b id="ammo"></b> <span id="mag"></span></p></div>
@@ -47,8 +49,9 @@
 <section id="menu">
   <div>
     <h1>Scrapline</h1>
-    <p class="lead">The machines want the relay tower. Hold it wave after wave, and spend their scrap on better guns.</p>
+    <p class="lead">The machines want the relay tower. Hold it wave after wave, and spend scrap on better guns and upgrades.</p>
     <div class="row"><button id="play" class="go">Play</button><span id="best"></span></div>
+    <p id="version"></p>
   </div>
   <div class="side">
     <div class="settings"></div>

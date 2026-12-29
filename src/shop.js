@@ -10,12 +10,14 @@ export const PERKS = {
   legs: { name: 'Servo legs', detail: 'Move 6% faster', costs: [500, 900, 1400] },
   pouch: { name: 'Bigger grenades', detail: 'Carry 1 more, +35% damage', costs: [600, 1000, 1500] },
 };
+/** Enough to choose between one new gun and a few upgrades before wave 1. */
+export const START_SCRAP = 900;
 const REPAIR = 250;
 const GRENADE_COST = 150;
 
 /** Everything the player owns. `guns` holds an upgrade level for each owned weapon. */
 export const newLoadout = () => ({
-  scrap: 0,
+  scrap: START_SCRAP,
   guns: Object.fromEntries(WEAPONS.filter((w) => !w.cost).map((w) => [w.id, 0])),
   perks: Object.fromEntries(Object.keys(PERKS).map((k) => [k, 0])),
   hp: PLAYER.hp,
@@ -63,6 +65,12 @@ export function stock(l) {
     ],
   };
 }
+
+/** Whether anything other than supplies is within reach. */
+export const canUpgrade = (l) => {
+  const { Weapons, Upgrades } = stock(l);
+  return [...Weapons, ...Upgrades].some((i) => i.cost !== null && i.cost <= l.scrap);
+};
 
 /** Buys one item. Returns false, changing nothing, if it's sold out or too expensive. */
 export function buy(l, id) {

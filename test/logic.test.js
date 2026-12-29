@@ -74,6 +74,10 @@ test('fully upgraded guns outgrow the strongest enemies', () => {
 
 test('shop: buying, upgrading, limits and not enough scrap', () => {
   const l = S.newLoadout();
+  assert.ok(S.canUpgrade(l), 'something to buy before wave 1');
+  assert.ok(S.buy(S.newLoadout(), 'gun:longshot'), 'including a new gun');
+  l.scrap = 0;
+  assert.equal(S.canUpgrade(l), false);
   assert.equal(S.buy(l, 'gun:longshot'), false);
   assert.ok(!('longshot' in l.guns));
   l.scrap = 900;

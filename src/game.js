@@ -538,7 +538,9 @@ export class Game {
     e.dying = 0;
     this.kills++;
     this.score += e.def.score;
-    this.loadout.scrap += e.def.scrap + (head ? HEADSHOT_SCRAP : 0);
+    const scrap = e.def.scrap + (head ? HEADSHOT_SCRAP : 0);
+    this.loadout.scrap += scrap;
+    this.ui.gain(scrap);
     const c = e.pos.clone().setY(e.pos.y + (e.def.fly ? 0 : e.def.hit[0].y));
     this.fx.burst(c, '#ff2e63', 10, 6, 0.12);
     this.fx.burst(c, '#57505f', 14, 5, 0.16);
