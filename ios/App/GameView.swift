@@ -18,7 +18,7 @@ struct GameView: UIViewRepresentable {
         #if DEBUG
         web.isInspectable = true
         #endif
-        web.load(URLRequest(url: GameFile.address))
+        web.load(URLRequest(url: GameFile.address, cachePolicy: .reloadIgnoringLocalCacheData))
         return web
     }
 

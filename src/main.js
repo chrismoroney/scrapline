@@ -8,7 +8,7 @@ import { Game } from './game.js';
 import { initInput, input, lockPointer } from './input.js';
 import { play, setMuted, unlockAudio } from './audio.js';
 import { FULL_POWER, enemyPower } from './rules.js';
-import { stock } from './shop.js';
+import { canUpgrade, stock } from './shop.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -64,6 +64,9 @@ let state = 'menu'; // menu | playing | paused | shop | over
 let hitTimer;
 let bannerTimer;
 let noteTimer;
+let gainTimer;
+let gained = 0;
+let lastScrap;
 const restart = (el, cls) => {
   el.classList.remove(cls);
   void el.offsetWidth; // restarts the CSS animation
@@ -96,6 +99,14 @@ const ui = {
     noteTimer = setTimeout(() => $('note').classList.remove('show'), 1200);
   },
   openShop: () => state === 'playing' && show('shop'),
+  /** Adds up scrap from quick kills into one number by the crosshair. */
+  gain(n) {
+    gained = $('gain').classList.contains('show') ? gained + n : n;
+    $('gain').textContent = `+${gained} scrap`;
+    $('gain').classList.add('show');
+    clearTimeout(gainTimer);
+    gainTimer = setTimeout(() => $('gain').classList.remove('show'), 1100);
+  },
   gameOver() {
     const record = game.score > settings.best;
     if (record) {
@@ -125,6 +136,10 @@ function drawHud() {
   text('left', game.breakIn > 0 ? 'Get ready' : `Wave ${game.wave}, ${game.remaining} left`);
   $('hpFill').style.transform = `scaleX(${game.hp / game.maxHp})`;
   $('hud').classList.toggle('low', game.hp <= game.maxHp * 0.3);
+  if (lastScrap !== game.loadout.scrap) {
+    lastScrap = game.loadout.scrap;
+    $('shopButton').classList.toggle('ready', canUpgrade(game.loadout));
+  }
   $('grenade').classList.toggle('none', !game.loadout.grenades);
   $('hud').classList.toggle('dry', g.ammo <= g.def.mag * 0.2 && !g.reloading);
   const gap = 5 + (g.def.spread + g.bloom) * (1 - game.zoom * 0.6) * innerHeight * 0.55;
@@ -175,16 +190,24 @@ const resetInput = initInput({ layer: $('hud'), stick: $('stick'), canvas, isPla
 const start = () => {
   unlockAudio();
   game.reset();
-  show('playing');
+  show('shop');
 };
 $('play').onclick = $('again').onclick = start;
 // ---------- shop ----------
 const sign = (n) => `${Math.round((n - 1) * 100)}%`;
 function openShop() {
-  const next = game.wave + 1;
+  if (game.shopIn > 0) {
+    // opened by hand just after clearing a wave
+    game.shopIn = 0;
+    game.breakIn = 1.5;
+  }
+  const midWave = game.breakIn <= 0;
+  const next = midWave ? game.wave : game.wave + 1;
   const p = enemyPower(next);
-  $('shopNext').textContent = `Wave ${next}${next % 5 ? '' : ' brings a heavy unit'}. ${next >= FULL_POWER ? 'Robots are at full strength and won\u2019t get any tougher.' : `Robots have ${sign(p.hp)} more health and hit ${sign(p.damage)} harder than in wave 1.`}`;
-  $('go').textContent = `Start wave ${next}`;
+  if (next === 1 && !midWave) $('shopNext').textContent = 'Pick a gun or some upgrades to start with. Robots drop more scrap, and you can come back here any time.';
+  else if (midWave) $('shopNext').textContent = `The fight is paused. ${game.remaining} ${game.remaining === 1 ? 'robot' : 'robots'} left in wave ${next}.`;
+  else $('shopNext').textContent = `Wave ${next}${next % 5 ? '' : ' brings a heavy unit'}. ${next >= FULL_POWER ? 'Robots are at full strength and won\u2019t get any tougher.' : `Robots have ${sign(p.hp)} more health and hit ${sign(p.damage)} harder than in wave 1.`}`;
+  $('go').textContent = `${midWave ? 'Back to' : 'Start'} wave ${next}`;
   drawShop();
   $('shop').scrollTop = 0;
 }
@@ -263,6 +286,7 @@ function frame(now) {
 
   if (state === 'playing') {
     if (input.pressed.has('pause')) pause();
+    else if (input.pressed.has('shop') && !game.over) show('shop');
     else game.update(dt);
     input.pressed.clear();
     drawHud();
@@ -291,6 +315,7 @@ function frame(now) {
     renderer.render(view.scene, view.camera);
   }
 }
+$('version').textContent = `Version ${__VERSION__}`;
 show('menu');
 requestAnimationFrame(frame);
 

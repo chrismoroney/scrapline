@@ -35,6 +35,9 @@ b { font-weight: 800; }
 .status b { font-size: 30px; }
 .status p { color: #ffd9a0; }
 .top button { width: 46px; height: 46px; }
+#hud #shopButton { width: auto; padding: 0 18px; border-radius: 23px; font-weight: 800; }
+#hud #shopButton.ready { background: #ffd9a0; color: var(--dark); box-shadow: none; text-shadow: none; }
+#gain { left: calc(50% + 46px); top: calc(50% - 44px); font-size: 22px; font-weight: 800; color: #ffd9a0; white-space: nowrap; opacity: 0; transition: opacity .2s; }
 
 #cross, #hit, #from { left: 50%; top: 50%; }
 #cross i { position: absolute; width: 10px; height: 2.5px; margin: -1.25px 0 0 -5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 2px #2a1512; }
@@ -59,7 +62,7 @@ b { font-weight: 800; }
 #banner { left: 0; right: 0; top: 21%; text-align: center; display: grid; opacity: 0; transition: opacity .25s; }
 #banner b { font-size: clamp(38px, 9vmin, 64px); line-height: 1; }
 #note { left: 0; right: 0; top: 60%; text-align: center; color: #7dffc4; font-size: 22px; opacity: 0; transition: opacity .2s; }
-#banner.show, #note.show { opacity: 1; }
+#banner.show, #note.show, #gain.show { opacity: 1; }
 
 #stick { left: 0; top: 0; width: 0; height: 0; opacity: 0; }
 #stick.on { opacity: 1; }
@@ -124,6 +127,7 @@ h3 { font-size: 24px; font-weight: 800; margin: 16px 0 8px; }
 @keyframes no { 25% { translate: -5px; } 75% { translate: 5px; } }
 #result { font-weight: 800; font-size: clamp(72px, 20vmin, 120px); line-height: 1; color: #ffb48f; font-variant-numeric: tabular-nums; }
 .lead { font-size: 20px; margin-top: 12px; max-width: 24em; }
+#version { font-size: 15px; margin-top: 10px; opacity: .8; }
 .row { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
 .go, .alt { min-height: 56px; padding: 6px 34px; border-radius: 10px; font-size: 25px; font-weight: 800; }
 .go { background: var(--hot); color: var(--dark); }

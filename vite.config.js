@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)));
 
 // `vite build --mode single` folds everything into one HTML file that can be shared or hosted anywhere.
 const singleFile = () => ({
@@ -26,6 +29,7 @@ export default defineConfig(({ mode }) => {
   const single = mode === 'single';
   return {
     base: './',
+    define: { __VERSION__: JSON.stringify(version) },
     publicDir: single ? false : 'public',
     build: {
       target: 'safari16',
