@@ -1,7 +1,8 @@
 // Everything static: sky, ground, walls, crates, the relay tower, lights.
 import * as THREE from 'three';
 import { box, tube, merge, paint } from './geo.js';
-import { CELL, CRATE_H, WALL_H, HALF_SIZE, N, ROWS, centerOf } from './map.js';
+import { gunShape } from './models.js';
+import { CELL, CRATE_H, STORE, STORE_H, WALL_H, HALF_SIZE, N, ROWS, centerOf } from './map.js';
 
 const HORIZON = '#f7b58a';
 
@@ -102,6 +103,54 @@ function sky() {
   return m;
 }
 
+/** The stand where upgrades are bought: an open counter with guns on the back wall. */
+function workshop(scene) {
+  const { x, z } = STORE;
+  const teal = '#3f8f8a';
+  const cream = '#f4e6cc';
+  const parts = [
+    box([6, 0.12, 3], '#5a3730', [x, 0.06, z - 1.5]),
+    box([5.8, STORE_H, 0.15], '#e0b48c', [x, STORE_H / 2, z - 2.9]),
+    box([0.2, STORE_H, 2.9], teal, [x - 2.9, STORE_H / 2, z - 1.5]),
+    box([0.2, STORE_H, 2.9], teal, [x + 2.9, STORE_H / 2, z - 1.5]),
+    box([6, 0.2, 3], teal, [x, STORE_H, z - 1.5]),
+    box([5.6, 1, 0.55], '#8c4a36', [x, 0.5, z - 0.3]),
+    box([5.9, 0.1, 0.8], cream, [x, 1.04, z - 0.32]),
+    // on the counter
+    box([0.7, 0.35, 0.45], '#e8a13a', [x - 2.1, 1.27, z - 0.35]),
+    box([0.35, 0.5, 0.35], '#d63a5c', [x + 2.2, 1.34, z - 0.35]),
+  ];
+  // striped awning
+  for (let i = 0; i < 10; i++) parts.push(box([0.6, 0.07, 1.15], i % 2 ? cream : '#e0603a', [0, 0, 0], [0.32, 0, 0]).translate(x - 2.7 + i * 0.6, 2.62, z + 0.35));
+  // the guns for sale
+  [[2, -1.5, 2.15], [3, 1.5, 2.15], [4, 0, 1.6]].forEach(([i, dx, y]) =>
+    parts.push(gunShape(i).scale(1.7, 1.7, 1.7).rotateY(Math.PI / 2).translate(x + dx, y, z - 2.7)));
+
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 200;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const paintSign = () => {
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffd166';
+    g.fillRect(0, 0, 1024, 200);
+    g.fillStyle = '#2a1512';
+    g.font = "800 170px 'Saira Condensed', sans-serif";
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('Workshop', 512, 108);
+    tex.needsUpdate = true;
+  };
+  paintSign();
+  document.fonts?.load("800 170px 'Saira Condensed'").then(paintSign, () => {});
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.9), new THREE.MeshBasicMaterial({ map: tex }));
+  sign.position.set(x, STORE_H + 0.62, z + 0.03);
+  scene.add(sign);
+  parts.push(box([4.8, 1.1, 0.1], '#5a3730', [x, STORE_H + 0.62, z - 0.03]));
+  return parts;
+}
+
 export function buildWorld(scene) {
   scene.fog = new THREE.Fog(HORIZON, 35, 150);
   scene.add(sky());
@@ -183,6 +232,7 @@ export function buildWorld(scene) {
   add(walls, wallTex());
   add(trim, null);
   add(crates, crateTex());
+  add(workshop(scene), null);
   scene.add(dishMesh);
 
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff2e63', fog: false }));

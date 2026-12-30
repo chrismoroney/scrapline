@@ -56,6 +56,10 @@ export function waveList(n) {
   return list;
 }
 
+/** Seconds to get ready before wave 1, and between waves. */
+export const FIRST_BREAK = 20;
+export const BREAK = 15;
+
 export const waveBonus = (n) => Math.min(500, 100 + n * 25);
 export const HEADSHOT_SCRAP = 30;
 

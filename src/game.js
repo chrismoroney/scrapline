@@ -4,8 +4,8 @@ import { input } from './input.js';
 import { play } from './audio.js';
 import { Effects, Pool } from './effects.js';
 import { makeEnemy } from './models.js';
-import { SPAWNS, PLAYER_START, HALF_SIZE, bounce, canSee, flowField, groundUnder, heightAtPos, nextWaypoint, raycast, slide } from './map.js';
-import { ENEMIES, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, WEAPONS, damageAt, enemyPower, maxAlive, pick, waveBonus, waveList } from './rules.js';
+import { SPAWNS, PLAYER_START, HALF_SIZE, atStore, bounce, canSee, flowField, groundUnder, heightAtPos, nextWaypoint, raycast, slide } from './map.js';
+import { BREAK, ENEMIES, FIRST_BREAK, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, WEAPONS, damageAt, enemyPower, maxAlive, pick, waveBonus, waveList } from './rules.js';
 import { buy, grenadeDamage, gunStats, maxGrenades, maxHp, moveSpeed, newLoadout } from './shop.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -51,8 +51,8 @@ export class Game {
     this.pos = new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z);
     Object.assign(this, {
       vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, grounded: true,
-      score: 0, kills: 0, wave: 0, queue: [], spawnIn: 0, breakIn: 1.5, over: false,
-      time: 0, bob: 0, zoom: 0, shake: 0, gun: 0, swap: 0, kickback: 0, fieldIn: 0, autoHold: 0, throwIn: 0, shopIn: 0,
+      score: 0, kills: 0, wave: 0, queue: [], spawnIn: 0, breakIn: FIRST_BREAK, over: false,
+      time: 0, bob: 0, zoom: 0, shake: 0, gun: 0, swap: 0, kickback: 0, fieldIn: 0, autoHold: 0, throwIn: 0,
     });
     this.guns = WEAPONS.map((d) => new Gun(gunStats(d, this.loadout)));
     this.field = flowField(this.pos.x, this.pos.z);
@@ -70,6 +70,9 @@ export class Game {
   }
   get maxHp() {
     return maxHp(this.loadout);
+  }
+  get atStore() {
+    return this.grounded && !this.over && atStore(this.pos);
   }
   get weapon() {
     return this.guns[this.gun];
@@ -365,14 +368,8 @@ export class Game {
 
   runWaves(dt) {
     if (this.over) return;
-    if (this.shopIn > 0) {
-      if ((this.shopIn -= dt) <= 0) {
-        this.breakIn = 1.5;
-        this.ui.openShop();
-      }
-      return;
-    }
     if (this.breakIn > 0) {
+      if (input.pressed.has('next')) this.breakIn = 0;
       if ((this.breakIn -= dt) > 0) return;
       this.wave++;
       this.queue = waveList(this.wave);
@@ -390,7 +387,7 @@ export class Game {
     } else if (!alive) {
       const l = this.loadout;
       const bonus = waveBonus(this.wave);
-      this.shopIn = 2;
+      this.breakIn = BREAK;
       this.score += this.wave * 100;
       l.scrap += bonus;
       l.hp = Math.min(this.maxHp, l.hp + 25);

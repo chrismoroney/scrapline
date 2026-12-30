@@ -80,6 +80,8 @@ const guns = [
   // thumper: fat barrel and a revolving magazine
   [box([0.09, 0.09, 0.3], METAL, [0, 0, 0.06]), tube(0.09, 0.09, 0.17, '#e8a13a', [0, -0.005, -0.12], [Math.PI / 2, 0, 0], 8), tube(0.05, 0.05, 0.34, METAL, [0, 0.02, -0.36], [Math.PI / 2, 0, 0], 12), tube(0.062, 0.062, 0.06, BONE, [0, 0.02, -0.54], [Math.PI / 2, 0, 0], 12), box([0.05, 0.13, 0.06], GRIP, [0, -0.1, 0.14], [-0.3, 0, 0]), box([0.06, 0.1, 0.2], '#8c3b28', [0, -0.02, 0.29]), box([0.014, 0.05, 0.014], PAINT, [0, 0.1, -0.52])],
 ];
+/** Weapon shapes without hands, for the workshop's shelves. */
+export const gunShape = (i) => merge(guns[i]);
 const arms = () => [
   tube(0.045, 0.06, 0.42, '#4f9a94', [0.035, -0.18, 0.33], [1.2, 0, 0], 8),
   box([0.075, 0.09, 0.1], GRIP, [0.008, -0.1, 0.13]),

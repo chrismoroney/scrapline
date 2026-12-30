@@ -35,6 +35,14 @@ test('nobody can walk out of the arena, and walls slide', () => {
   assert.ok(p.x > 25 && p.z > 25, 'slid into the corner');
 });
 
+test('the workshop can be walked up to, and blocks the way', () => {
+  const p = { ...M.PLAYER_START };
+  assert.ok(!M.atStore(p));
+  for (let i = 0; i < 200; i++) M.slide(p, 0, -0.1, R.PLAYER.radius);
+  assert.ok(M.atStore(p), `stopped at ${p.z}`);
+  assert.ok(p.z >= M.STORE.z + R.PLAYER.radius - 0.11);
+});
+
 test('a jump clears a crate but not a wall', () => {
   const apex = R.PLAYER.jump ** 2 / (2 * R.PLAYER.gravity);
   assert.ok(apex > M.CRATE_H && apex < M.WALL_H);
