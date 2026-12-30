@@ -13,6 +13,9 @@ export const WEAPONS = [
 
 export const GRENADE = { start: 2, carry: 4, perWave: 1, damage: 170, blast: 5.5, speed: 15, fuse: 1.5 };
 
+// Robots go for a turret within `lure` metres if it's closer than the player.
+export const TURRET = { max: 4, hp: 110, damage: 14, rate: 0.2, range: 17, radius: 0.5, eye: 1.35, lure: 15 };
+
 // `hit` spheres are measured from the enemy's feet (or, for the drone, its centre).
 export const ENEMIES = {
   runner: { hp: 45, speed: 5.3, radius: 0.55, damage: 12, score: 100, scrap: 60, reach: 2.3, cooldown: 0.9,
