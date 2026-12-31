@@ -38,7 +38,7 @@ After changing anything in `src`, run `npm run ios` to put the new version of th
 | Jump, reload, swap | Buttons | Space, R, Q (or 1 to 5) |
 | Throw a grenade | Grenade button | G |
 
-Robots drop scrap. You start with some. Walk up to the Workshop, the stand in front of the tower (a yellow square on the radar), and open it to spend scrap on new guns, weapon upgrades, armor and grenades. Robots get tougher until wave 16, then stay at that strength.
+Robots drop scrap. You start with some. Walk up to the Workshop, the stand in front of the tower (a yellow square on the radar), and open it to spend scrap on new guns, weapon upgrades, armor and grenades. You can also buy up to four turrets there and place them anywhere on open floor. Walk up to one to pick it up again. Robots get tougher until wave 16, then stay at that strength.
 
 ## Where things are
 

@@ -67,6 +67,39 @@ export function makeEnemy(type) {
   };
 }
 
+const ghostMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false });
+const turretBase = merge([
+  tube(0.16, 0.22, 0.85, '#57505f', [0, 0.5, 0], [0, 0, 0], 8),
+  tube(0.3, 0.34, 0.12, '#3f8f8a', [0, 0.95, 0], [0, 0, 0], 8),
+  ...[0, 2.09, 4.19].map((a) => box([0.13, 0.12, 0.62], '#3f8f8a', [0, 0, 0.32], [0.32, 0, 0]).translate(0, 0.16, 0).rotateY(a)),
+]);
+const turretHead = merge([
+  box([0.5, 0.4, 0.62], '#f4e6cc', [0, 0.2, -0.04]),
+  box([0.56, 0.14, 0.5], '#3f8f8a', [0, 0.43, -0.06]),
+  box([0.16, 0.3, 0.4], '#e8a13a', [0.33, 0.16, -0.08]),
+  box([0.16, 0.3, 0.4], '#e8a13a', [-0.33, 0.16, -0.08]),
+  ...[0.12, -0.12].flatMap((x) => [tube(0.045, 0.045, 0.62, BODY, [x, 0.2, 0.5], [Math.PI / 2, 0, 0], 8), tube(0.065, 0.065, 0.1, PLATE, [x, 0.2, 0.8], [Math.PI / 2, 0, 0], 8)]),
+]);
+
+/** A turret facing +Z. Its lamp shows its health; `ghost` is the see-through placement preview. */
+export function makeTurret(ghost) {
+  const root = new THREE.Group();
+  const head = new THREE.Group();
+  head.position.y = 1.02;
+  head.add(new THREE.Mesh(turretHead, ghost ? ghostMat : bodyMat));
+  root.add(new THREE.Mesh(turretBase, ghost ? ghostMat : bodyMat), head);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), ghost ? ghostMat : new THREE.MeshBasicMaterial({ color: '#7dffc4' }));
+  lamp.position.set(0, 0.56, -0.06);
+  head.add(lamp);
+  if (!ghost) {
+    const blob = new THREE.Mesh(shadowGeo, shadowMat);
+    blob.scale.setScalar(0.75);
+    blob.position.y = 0.03;
+    root.add(blob);
+  }
+  return { root, head, lamp, tint: (ok) => ghostMat.color.set(ok ? '#7dffc4' : '#ff2e63') };
+}
+
 const METAL = '#3b3a45';
 const GRIP = '#25222b';
 const PAINT = '#e0603a';

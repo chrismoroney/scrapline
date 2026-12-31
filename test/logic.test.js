@@ -110,6 +110,24 @@ test('shop: buying, upgrading, limits and not enough scrap', () => {
   assert.equal(l.scrap, before);
 });
 
+test('turrets: limit of four, counting placed ones, and only on open floor', () => {
+  const l = S.newLoadout();
+  l.scrap = 1e6;
+  assert.ok(S.buy(l, 'turret'));
+  l.turrets--;
+  l.placed++;
+  while (S.buy(l, 'turret'));
+  assert.equal(l.turrets + l.placed, R.TURRET.max);
+  l.placed--; // one destroyed
+  assert.ok(S.buy(l, 'turret'), 'can be replaced');
+  assert.ok(M.turretFits(0, 13.5));
+  assert.ok(!M.turretFits(0, 13.5, [{ x: 1, z: 13.5 }]), 'too close to another');
+  assert.ok(!M.turretFits(M.STORE.x, M.STORE.z + 1.5), 'in front of the workshop');
+  assert.ok(!M.turretFits(M.SPAWNS[0].x, M.SPAWNS[0].z), 'on a robot entrance');
+  assert.ok(!M.turretFits(0, 0), 'inside the tower');
+  for (const [x, z] of [[-7, 0], [7, 0], [0, -7]]) assert.ok(M.turretFits(x, z), `beside the tower at ${x},${z}`);
+});
+
 test('thrown grenades bounce off walls and never leave the arena', () => {
   for (let a = 0; a < 6.28; a += 0.2) {
     const p = { x: 0, y: 1.6, z: 13.5 };

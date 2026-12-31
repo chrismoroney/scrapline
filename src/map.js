@@ -44,6 +44,13 @@ export const PLAYER_START = { x: 0, z: 13.5 };
 export const STORE = { x: 0, z: 6 };
 export const atStore = (p) => Math.abs(p.x - STORE.x) < 4 && p.z > STORE.z - 1 && p.z < STORE.z + 3.2;
 
+/** Whether a turret can stand here: open floor, clear of the workshop, robot entrances and other turrets. */
+export const turretFits = (x, z, others = []) =>
+  !blocked(x, z, 0.6) &&
+  !atStore({ x, z }) &&
+  SPAWNS.every((s) => Math.hypot(s.x - x, s.z - z) > 5) &&
+  others.every((o) => Math.hypot(o.x - x, o.z - z) > 1.7);
+
 const STEP = 0.15; // ledges this small don't block movement
 
 /** Tallest block under a circle, ignoring those taller than `limit`. */
