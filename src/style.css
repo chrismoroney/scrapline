@@ -36,7 +36,8 @@ b { font-weight: 800; }
 .status p { color: #ffd9a0; }
 .top button { width: 46px; height: 46px; }
 #hud #nextButton { width: auto; padding: 0 18px; border-radius: 23px; font-weight: 800; }
-#hud #shopButton { left: 50%; top: 64%; transform: translateX(-50%); height: 50px; padding: 0 24px; border-radius: 25px; font-weight: 800; font-size: 21px; white-space: nowrap; background: #ffd166; color: var(--dark); box-shadow: 0 2px 10px #2a151280; text-shadow: none; }
+#hud #useButton { left: 50%; top: 64%; transform: translateX(-50%); height: 50px; padding: 0 24px; border-radius: 25px; font-weight: 800; font-size: 21px; white-space: nowrap; background: #ffd166; color: var(--dark); box-shadow: 0 2px 10px #2a151280; text-shadow: none; }
+#hud #useButton.no-room { background: #5a3730; color: var(--ink); }
 #hud button[hidden] { display: none; }
 #gain { left: calc(50% + 46px); top: calc(50% - 44px); font-size: 22px; font-weight: 800; color: #ffd9a0; white-space: nowrap; opacity: 0; transition: opacity .2s; }
 

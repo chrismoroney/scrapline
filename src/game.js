@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { input } from './input.js';
 import { play } from './audio.js';
 import { Effects, Pool } from './effects.js';
-import { makeEnemy } from './models.js';
-import { SPAWNS, PLAYER_START, HALF_SIZE, atStore, bounce, canSee, flowField, groundUnder, heightAtPos, nextWaypoint, raycast, slide } from './map.js';
-import { BREAK, ENEMIES, FIRST_BREAK, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, WEAPONS, countShot, damageAt, enemyPower, maxAlive, newTally, pick, waveBonus, waveList } from './rules.js';
-import { buy, grenadeDamage, gunStats, maxGrenades, maxHp, moveSpeed, newLoadout } from './shop.js';
+import { makeEnemy, makeTurret } from './models.js';
+import { SPAWNS, PLAYER_START, HALF_SIZE, atStore, bounce, canSee, flowField, groundUnder, heightAtPos, nextWaypoint, raycast, slide, turretFits } from './map.js';
+import { BREAK, ENEMIES, FIRST_BREAK, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, TURRET, WEAPONS, countShot, damageAt, enemyPower, maxAlive, newTally, pick, waveBonus, waveList } from './rules.js';
+import { buy, grenadeDamage, gunStats, maxGrenades, maxHp, moveSpeed, newLoadout, turretStats } from './shop.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -36,6 +36,9 @@ export class Game {
     });
     this.blasts = new Pool(scene, 10, () =>
       new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color: '#ffb45c', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+    this.turrets = [];
+    this.ghost = makeTurret(true);
+    scene.add(this.ghost.root);
     this.enemies = [];
     this.reset();
   }
@@ -43,6 +46,10 @@ export class Game {
   reset() {
     for (const e of this.enemies) this.scene.remove(e.model.root, e.model.blob);
     this.enemies = [];
+    for (const t of this.turrets) this.scene.remove(t.model.root);
+    this.turrets = [];
+    this.lifted = []; // health of turrets that were picked up
+    this.ghost.root.visible = false;
     this.shots.clear();
     this.medkits.clear();
     this.bombs.clear();
@@ -97,6 +104,7 @@ export class Game {
     this.updateShots(dt);
     this.updateMedkits(dt);
     this.updateBombs(dt);
+    this.updateTurrets(dt);
     this.fx.update(dt);
   }
 
@@ -132,6 +140,7 @@ export class Game {
     this.vx += ((x * c + y * s) * speed - this.vx) * ease;
     this.vz += ((y * c - x * s) * speed - this.vz) * ease;
     slide(this.pos, this.vx * dt, this.vz * dt, PLAYER.radius, this.pos.y);
+    if (this.pos.y < 1) this.stepAround(this.pos, PLAYER.radius);
 
     const floor = groundUnder(this.pos.x, this.pos.z, PLAYER.radius * 0.8, this.pos.y + 0.16);
     if (this.grounded && input.pressed.has('jump')) {
@@ -262,10 +271,125 @@ export class Game {
   buy(id) {
     if (!buy(this.loadout, id)) return false;
     this.guns.forEach((g, i) => g.tune(gunStats(WEAPONS[i], this.loadout)));
+    if (id === 'perk:tuning') for (const t of this.turrets) t.hp = turretStats(this.loadout).hp;
     const i = WEAPONS.findIndex((w) => id === `gun:${w.id}`);
     if (i >= 0) this.selectGun(i);
     play('buy');
     return true;
+  }
+
+  // ---------- turrets ----------
+
+  /** What the button in the middle of the screen would do right now. */
+  get action() {
+    if (this.over) return null;
+    if (this.atStore) return 'shop';
+    if (this.loadout.turrets) return 'place';
+    return this.grounded && this.turrets.some((t) => t.pos.distanceTo(this.pos) < 2.2) ? 'lift' : null;
+  }
+
+  use() {
+    if (this.action === 'place') this.placeTurret();
+    else if (this.action === 'lift') this.liftTurret();
+  }
+
+  placeTurret() {
+    if (!this.ghostFits) {
+      play('empty');
+      this.ui.note('No room for a turret there');
+      return;
+    }
+    const model = makeTurret();
+    model.root.position.copy(this.ghost.root.position);
+    this.scene.add(model.root);
+    this.turrets.push({ model, pos: model.root.position, yaw: this.yaw + Math.PI, hp: this.lifted.pop() ?? turretStats(this.loadout).hp, wait: 0, lookIn: 0, target: null });
+    this.loadout.turrets--;
+    this.loadout.placed++;
+    play('place');
+  }
+
+  liftTurret() {
+    const t = this.turrets.reduce((a, b) => (a.pos.distanceTo(this.pos) < b.pos.distanceTo(this.pos) ? a : b));
+    this.removeTurret(t);
+    this.lifted.push(t.hp);
+    this.loadout.turrets++;
+    play('reload');
+  }
+
+  removeTurret(t) {
+    t.gone = true;
+    this.scene.remove(t.model.root);
+    this.turrets = this.turrets.filter((o) => o !== t);
+    this.loadout.placed--;
+  }
+
+  hurtTurret(t, amount) {
+    if (t.gone) return;
+    t.hp -= amount;
+    this.fx.burst(v1.copy(t.pos).setY(1.2), '#ffd166', 4, 4, 0.07);
+    if (t.hp > 0) return;
+    this.removeTurret(t);
+    this.fx.burst(v1.copy(t.pos).setY(0.8), '#f4e6cc', 18, 6, 0.18);
+    play('boom');
+    this.ui.note('A turret was destroyed');
+  }
+
+  /** Nudge something out of any turret it overlaps. */
+  stepAround(pos, radius) {
+    for (const t of this.turrets) {
+      const dx = pos.x - t.pos.x;
+      const dz = pos.z - t.pos.z;
+      const gap = Math.hypot(dx, dz) || 0.01;
+      const push = radius + TURRET.radius - gap;
+      if (push > 0) slide(pos, (dx / gap) * push, (dz / gap) * push, radius, pos.y);
+    }
+  }
+
+  updateTurrets(dt) {
+    const g = this.ghost.root;
+    g.visible = this.action === 'place';
+    if (g.visible) {
+      g.position.set(this.pos.x - Math.sin(this.yaw) * 2.8, 0, this.pos.z - Math.cos(this.yaw) * 2.8);
+      g.rotation.y = this.yaw + Math.PI;
+      this.ghostFits = turretFits(g.position.x, g.position.z, this.turrets.map((t) => t.pos)) && canSee(this.eye, { x: g.position.x, y: 0.5, z: g.position.z });
+      this.ghost.tint(this.ghostFits);
+    }
+    const stats = turretStats(this.loadout);
+    for (const t of this.turrets) {
+      const from = { x: t.pos.x, y: TURRET.eye, z: t.pos.z };
+      const body = (e) => ({ x: e.pos.x, y: e.pos.y + e.def.hit[Math.min(1, e.def.hit.length - 1)].y, z: e.pos.z });
+      if ((t.lookIn -= dt) <= 0 || t.target?.dead) {
+        t.lookIn = 0.25;
+        t.target = this.enemies
+          .filter((e) => !e.dead && e.pos.distanceTo(t.pos) < TURRET.range)
+          .sort((a, b) => a.pos.distanceTo(t.pos) - b.pos.distanceTo(t.pos))
+          .find((e) => canSee(from, body(e)));
+      }
+      t.wait -= dt;
+      let tilt = 0;
+      if (t.target) {
+        const at = body(t.target);
+        const dx = at.x - from.x;
+        const dz = at.z - from.z;
+        const off = Math.atan2(dx, dz) - t.yaw;
+        const turn = Math.atan2(Math.sin(off), Math.cos(off));
+        t.yaw += turn * (1 - Math.exp(-10 * dt));
+        tilt = -Math.atan2(at.y - from.y, Math.hypot(dx, dz));
+        if (t.wait <= 0 && Math.abs(turn) < 0.2) {
+          t.wait = TURRET.rate;
+          const side = (t.left = !t.left) ? 0.12 : -0.12;
+          const muzzle = new THREE.Vector3(from.x + Math.sin(t.yaw) * 0.85 + Math.cos(t.yaw) * side, from.y - 0.1, from.z + Math.cos(t.yaw) * 0.85 - Math.sin(t.yaw) * side);
+          const end = new THREE.Vector3(at.x, at.y, at.z);
+          this.fx.tracer(muzzle, end);
+          this.fx.burst(end, '#ff9d5c', 2, 3);
+          this.hurtEnemy(t.target, stats.damage, false, true);
+          play('turret');
+        }
+      } else t.yaw += Math.sin(this.time * 0.8 + t.pos.x) * 0.4 * dt; // scan about while idle
+      t.model.head.rotation.set(tilt, t.yaw, 0, 'YXZ');
+      const health = t.hp / stats.hp;
+      t.model.lamp.material.color.set(health > 0.6 ? '#7dffc4' : health > 0.3 ? '#ffd166' : '#ff2e63');
+    }
   }
 
   // ---------- grenades ----------
@@ -392,6 +516,8 @@ export class Game {
       this.score += this.wave * 100;
       l.scrap += bonus;
       l.hp = Math.min(this.maxHp, l.hp + 25);
+      this.lifted = [];
+      for (const t of this.turrets) t.hp = turretStats(l).hp;
       l.grenades = Math.min(maxGrenades(l), l.grenades + GRENADE.perWave);
       this.ui.banner('Wave cleared', `+${bonus} scrap, +25 health, +1 grenade`);
       play('heal');
@@ -432,13 +558,21 @@ export class Game {
       return;
     }
 
-    const dx = this.pos.x - pos.x;
-    const dz = this.pos.z - pos.z;
-    const dist = Math.hypot(dx, dz) || 0.01;
     if ((e.seeIn -= dt) <= 0) {
       e.seeIn = 0.2;
-      e.sees = canSee({ x: pos.x, y: pos.y + (def.muzzle ?? 0.6), z: pos.z }, this.eye);
+      const from = { x: pos.x, y: pos.y + (def.muzzle ?? 0.6), z: pos.z };
+      const far = Math.min(TURRET.lure, Math.hypot(this.pos.x - pos.x, this.pos.z - pos.z));
+      e.prey = this.turrets
+        .filter((t) => Math.hypot(t.pos.x - pos.x, t.pos.z - pos.z) < far)
+        .sort((a, b) => a.pos.distanceTo(pos) - b.pos.distanceTo(pos))
+        .find((t) => canSee(from, { x: t.pos.x, y: 1.2, z: t.pos.z }));
+      e.sees = !!e.prey || canSee(from, this.eye);
     }
+    if (e.prey?.gone) e.prey = null;
+    const goal = e.prey ? e.prey.pos : this.pos;
+    const dx = goal.x - pos.x;
+    const dz = goal.z - pos.z;
+    const dist = Math.hypot(dx, dz) || 0.01;
     if ((e.strafeIn -= dt) <= 0) {
       e.strafeIn = rand(1, 2.6);
       e.strafe = -e.strafe;
@@ -457,7 +591,7 @@ export class Game {
     } else if (def.reach && dist < def.reach * 0.75) pace = 0;
     else {
       const near = dist < 4.5 && e.sees;
-      const w = near ? this.pos : nextWaypoint(this.field, pos.x, pos.z) || this.pos;
+      const w = near ? goal : nextWaypoint(this.field, pos.x, pos.z) || this.pos;
       mx = w.x - pos.x;
       mz = w.z - pos.z;
     }
@@ -477,6 +611,7 @@ export class Game {
     }
     const v = def.speed * e.power.speed * pace * dt;
     slide(pos, mx * v, mz * v, def.radius, 0);
+    if (!def.fly) this.stepAround(pos, def.radius);
 
     const faceX = e.sees ? dx : mx;
     const faceZ = e.sees ? dz : mz;
@@ -498,9 +633,10 @@ export class Game {
     const { def } = e;
     if (def.reach) {
       e.wait -= dt;
-      if (e.wait <= 0 && dist < def.reach && this.pos.y < 2.2 && e.sees) {
+      if (e.wait <= 0 && dist < def.reach && (e.prey || this.pos.y < 2.2) && e.sees) {
         e.wait = def.cooldown;
-        this.hurtPlayer(def.damage * e.power.damage, e.pos);
+        if (e.prey) this.hurtTurret(e.prey, def.damage * e.power.damage);
+        else this.hurtPlayer(def.damage * e.power.damage, e.pos);
       }
       return;
     }
@@ -511,7 +647,8 @@ export class Game {
       const s = this.shots.take();
       s.mesh.position.set(e.pos.x + Math.sin(e.yaw) * def.radius, e.pos.y + def.muzzle, e.pos.z + Math.cos(e.yaw) * def.radius);
       const err = dist * 0.045;
-      s.vel.set(this.pos.x + rand(-err, err), this.pos.y + 1.15 + rand(-err, err) * 0.4, this.pos.z + rand(-err, err)).sub(s.mesh.position).setLength(def.shot);
+      const goal = e.prey ? e.prey.pos : this.pos;
+      s.vel.set(goal.x + rand(-err, err), goal.y + 1.15 + rand(-err, err) * 0.4, goal.z + rand(-err, err)).sub(s.mesh.position).setLength(def.shot);
       s.life = 5;
       s.damage = def.damage * e.power.damage;
       play('zap');
@@ -526,7 +663,7 @@ export class Game {
     }
   }
 
-  hurtEnemy(e, damage, head) {
+  hurtEnemy(e, damage, head, byTurret) {
     if (e.dead) return false;
     e.hp -= damage;
     e.flash = 0.06;
@@ -537,7 +674,8 @@ export class Game {
     this.kills++;
     if (head) this.tally.headshots++;
     this.score += e.def.score;
-    const scrap = e.def.scrap + (head ? HEADSHOT_SCRAP : 0);
+    // turrets earn half, so shooting robots yourself stays worthwhile
+    const scrap = byTurret ? e.def.scrap / 2 : e.def.scrap + (head ? HEADSHOT_SCRAP : 0);
     this.loadout.scrap += scrap;
     this.ui.gain(scrap);
     const c = e.pos.clone().setY(e.pos.y + (e.def.fly ? 0 : e.def.hit[0].y));
@@ -559,6 +697,11 @@ export class Game {
       const ny = Math.max(this.pos.y + 0.3, Math.min(this.pos.y + 1.7, p.y));
       if (Math.hypot(p.x - this.pos.x, p.y - ny, p.z - this.pos.z) < 0.55) {
         this.hurtPlayer(s.damage, v1.copy(p).addScaledVector(s.vel, -1));
+        return false;
+      }
+      const t = p.y < 1.7 && this.turrets.find((o) => Math.hypot(p.x - o.pos.x, p.z - o.pos.z) < TURRET.radius + 0.1);
+      if (t) {
+        this.hurtTurret(t, s.damage);
         return false;
       }
       if (p.y < heightAtPos(p.x, p.z) || p.y < 0) {

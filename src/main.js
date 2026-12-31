@@ -146,7 +146,10 @@ function drawHud() {
     if (affordable && !could && game.loadout.scrap > lastScrap) ui.note('You can afford an upgrade');
     lastScrap = game.loadout.scrap;
   }
-  $('shopButton').hidden = !game.atStore;
+  const { action } = game;
+  $('useButton').hidden = !action;
+  if (action) text('useButton', { shop: 'Open Workshop', place: 'Place turret', lift: 'Pick up turret' }[action]);
+  $('useButton').classList.toggle('no-room', action === 'place' && !game.ghostFits);
   $('nextButton').hidden = game.breakIn <= 0;
   $('grenade').classList.toggle('none', !game.loadout.grenades);
   $('hud').classList.toggle('dry', g.ammo <= g.def.mag * 0.2 && !g.reloading);
@@ -178,6 +181,7 @@ function drawRadar() {
   const sd = Math.min(1, Math.hypot(STORE.x - game.pos.x, STORE.z - game.pos.z) / range) * (h - 14);
   rc.fillStyle = '#ffd166';
   rc.fillRect(h + Math.sin(sa) * sd - 9, h - Math.cos(sa) * sd - 9, 18, 18);
+  for (const t of game.turrets) dot(t.pos, '#4fd6c8', 8);
   for (const m of game.medkits.live) dot(m.mesh.position, '#7dffc4', 6);
   for (const e of game.enemies) if (!e.dead) dot(e.pos, '#ff2e63', e.type === 'brute' ? 12 : 7);
   rc.fillStyle = '#fff';
@@ -298,8 +302,11 @@ function frame(now) {
 
   if (state === 'playing') {
     if (input.pressed.has('pause')) pause();
-    else if (input.pressed.has('shop') && game.atStore) show('shop');
-    else game.update(dt);
+    else if (input.pressed.has('use') && game.atStore) show('shop');
+    else {
+      if (input.pressed.has('use')) game.use();
+      game.update(dt);
+    }
     input.pressed.clear();
     drawHud();
     // Trade sharpness for speed on phones that can't keep up.
