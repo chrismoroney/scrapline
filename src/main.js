@@ -8,7 +8,7 @@ import { Game } from './game.js';
 import { initInput, input, lockPointer } from './input.js';
 import { play, setMuted, unlockAudio } from './audio.js';
 import { STORE } from './map.js';
-import { FULL_POWER, enemyPower } from './rules.js';
+import { FULL_POWER, accuracy, enemyPower, newBests } from './rules.js';
 import { canUpgrade, stock } from './shop.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,7 +31,7 @@ const store = {
     }
   },
 };
-const settings = { sensitivity: 1, autoFire: isTouch, sound: true, best: 0, ...store.load() };
+const settings = { sensitivity: 1, autoFire: isTouch, sound: true, best: 0, bestWave: 0, ...store.load() };
 setMuted(!settings.sound);
 
 // ---------- renderer ----------
@@ -110,10 +110,13 @@ const ui = {
   },
   gameOver() {
     const record = game.score > settings.best;
-    if (record) {
-      settings.best = game.score;
-      store.save();
-    }
+    const furthest = game.wave > settings.bestWave;
+    Object.assign(settings, newBests(settings, game));
+    if (record || furthest) store.save();
+    const aim = accuracy(game.tally);
+    $('accuracy').textContent = aim === null ? 'No shots' : `${aim}%`;
+    $('headshots').textContent = game.tally.headshots.toLocaleString();
+    $('bestWave').textContent = settings.bestWave;
     $('result').textContent = game.score.toLocaleString();
     $('resultText').textContent = `You reached wave ${game.wave} and scrapped ${game.kills} ${game.kills === 1 ? 'machine' : 'machines'}. ${record ? 'New best score.' : `Best score: ${settings.best.toLocaleString()}.`}`;
     // let the death register before covering the screen
@@ -194,7 +197,12 @@ function show(next) {
     if (!isTouch) lockPointer(canvas);
   } else if (document.pointerLockElement) document.exitPointerLock();
   if (next === 'shop') openShop();
-  if (next === 'menu') $('best').textContent = settings.best ? `Best score: ${settings.best.toLocaleString()}` : '';
+  if (next === 'menu') {
+    const lines = [];
+    if (settings.best) lines.push(`Best score: ${settings.best.toLocaleString()}`);
+    if (settings.bestWave) lines.push(`Best wave: ${settings.bestWave}`);
+    $('best').textContent = lines.join('\n');
+  }
 }
 const resetInput = initInput({ layer: $('hud'), stick: $('stick'), canvas, isPlaying: () => state === 'playing' });
 const start = () => {

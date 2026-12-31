@@ -5,7 +5,7 @@ import { play } from './audio.js';
 import { Effects, Pool } from './effects.js';
 import { makeEnemy } from './models.js';
 import { SPAWNS, PLAYER_START, HALF_SIZE, atStore, bounce, canSee, flowField, groundUnder, heightAtPos, nextWaypoint, raycast, slide } from './map.js';
-import { BREAK, ENEMIES, FIRST_BREAK, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, WEAPONS, damageAt, enemyPower, maxAlive, pick, waveBonus, waveList } from './rules.js';
+import { BREAK, ENEMIES, FIRST_BREAK, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, WEAPONS, countShot, damageAt, enemyPower, maxAlive, newTally, pick, waveBonus, waveList } from './rules.js';
 import { buy, grenadeDamage, gunStats, maxGrenades, maxHp, moveSpeed, newLoadout } from './shop.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -51,7 +51,7 @@ export class Game {
     this.pos = new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z);
     Object.assign(this, {
       vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, grounded: true,
-      score: 0, kills: 0, wave: 0, queue: [], spawnIn: 0, breakIn: FIRST_BREAK, over: false,
+      score: 0, kills: 0, tally: newTally(), wave: 0, queue: [], spawnIn: 0, breakIn: FIRST_BREAK, over: false,
       time: 0, bob: 0, zoom: 0, shake: 0, gun: 0, swap: 0, kickback: 0, fieldIn: 0, autoHold: 0, throwIn: 0,
     });
     this.guns = WEAPONS.map((d) => new Gun(gunStats(d, this.loadout)));
@@ -235,6 +235,7 @@ export class Game {
       this.fx.tracer(muzzle, end);
       if (!hit && wall < 89) this.fx.burst(end, '#e9c19a', g.def.pellets > 1 ? 2 : 4, 2.6, 0.06);
     }
+    countShot(this.tally, g.def, !!struck);
     if (struck) {
       this.ui.hitmarker(struck);
       play(struck.killed ? 'kill' : struck.head ? 'head' : 'hit');
@@ -534,6 +535,7 @@ export class Game {
     e.dead = true;
     e.dying = 0;
     this.kills++;
+    if (head) this.tally.headshots++;
     this.score += e.def.score;
     const scrap = e.def.scrap + (head ? HEADSHOT_SCRAP : 0);
     this.loadout.scrap += scrap;
