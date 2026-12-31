@@ -93,6 +93,25 @@ export function pick(o, d, enemies, max, pad = 1) {
 export const damageAt = (w, dist, head) =>
   w.damage * (head ? HEADSHOT : 1) * (dist < w.falloff ? 1 : Math.max(0.25, 1 - (dist - w.falloff) / w.falloff));
 
+/** Shooting stats for one game. */
+export const newTally = () => ({ shots: 0, hits: 0, headshots: 0 });
+
+/** Counts one pull of the trigger, however many pellets it fires or robots it hits. Launchers don't count. */
+export function countShot(tally, weapon, hit) {
+  if (weapon.launch) return;
+  tally.shots++;
+  if (hit) tally.hits++;
+}
+
+/** Whole-number percentage of shots that hit, or null if none were fired. */
+export const accuracy = ({ shots, hits }) => (shots ? Math.round((hits / shots) * 100) : null);
+
+/** The saved records after a game. Saves from before `bestWave` existed keep their best score. */
+export const newBests = (saved, { score, wave }) => ({
+  best: Math.max(saved.best || 0, score),
+  bestWave: Math.max(saved.bestWave || 0, wave),
+});
+
 /** Ammo, fire rate and reloading for one gun. */
 export class Gun {
   constructor(def) {

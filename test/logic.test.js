@@ -165,3 +165,26 @@ test('pick returns the nearest enemy, detects heads, and pads for assist', () =>
   assert.ok(R.pick(low, d, [mk(-5, 0.6)], 50, 1.4));
   assert.equal(R.pick(low, d, [near], 3), null, 'wall in front');
 });
+
+test('accuracy counts trigger pulls, not pellets, and leaves out launchers', () => {
+  const gun = (id) => R.WEAPONS.find((w) => w.id === id);
+  const t = R.newTally();
+  assert.equal(R.accuracy(t), null, 'no shots fired');
+  R.countShot(t, gun('thumper'), true);
+  R.countShot(t, gun('thumper'), false);
+  assert.equal(R.accuracy(t), null, 'only launcher shots');
+  R.countShot(t, gun('scatter'), true);
+  assert.deepEqual(t, { shots: 1, hits: 1, headshots: 0 });
+  assert.equal(R.accuracy(t), 100);
+  R.countShot(t, gun('rifle'), false);
+  R.countShot(t, gun('longshot'), false);
+  assert.equal(R.accuracy(t), 33);
+  assert.equal(R.accuracy({ shots: 4, hits: 0 }), 0);
+});
+
+test('best score and best wave are kept separately, and older saves keep their score', () => {
+  assert.deepEqual(R.newBests({ best: 5000 }, { score: 300, wave: 2 }), { best: 5000, bestWave: 2 }, 'save from before best wave');
+  assert.deepEqual(R.newBests({}, { score: 300, wave: 2 }), { best: 300, bestWave: 2 });
+  assert.deepEqual(R.newBests({ best: 5000, bestWave: 6 }, { score: 4000, wave: 8 }), { best: 5000, bestWave: 8 });
+  assert.deepEqual(R.newBests({ best: 5000, bestWave: 6 }, { score: 6000, wave: 5 }), { best: 6000, bestWave: 6 });
+});
