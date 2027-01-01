@@ -188,3 +188,32 @@ test('best score and best wave are kept separately, and older saves keep their s
   assert.deepEqual(R.newBests({ best: 5000, bestWave: 6 }, { score: 4000, wave: 8 }), { best: 5000, bestWave: 8 });
   assert.deepEqual(R.newBests({ best: 5000, bestWave: 6 }, { score: 6000, wave: 5 }), { best: 6000, bestWave: 6 });
 });
+
+test('looking around is unchanged until aim look speed is moved', () => {
+  for (const sensitivity of [0.4, 1, 2.2])
+    for (const zoom of [0, 0.3, 1]) {
+      assert.equal(R.lookScale({ sensitivity, aimSensitivity: 1 }, zoom, false), sensitivity * (1 - zoom * 0.45));
+      assert.equal(R.lookScale({ sensitivity, aimSensitivity: 1 }, zoom, true), sensitivity * (1 - zoom * 0.65));
+      assert.equal(R.lookScale({ sensitivity }, zoom, true), sensitivity * (1 - zoom * 0.65));
+    }
+});
+
+test('aim look speed multiplies the look speed only while aiming', () => {
+  for (const aimSensitivity of [0.4, 2.2])
+    for (const scoped of [false, true]) {
+      const normal = (zoom) => R.lookScale({ sensitivity: 1.5, aimSensitivity: 1 }, zoom, scoped);
+      const changed = (zoom) => R.lookScale({ sensitivity: 1.5, aimSensitivity }, zoom, scoped);
+      assert.equal(changed(0), normal(0));
+      assert.ok(Math.abs(changed(1) / normal(1) - aimSensitivity) < 1e-9);
+      const half = changed(0.5) / normal(0.5);
+      assert.ok(half > Math.min(1, aimSensitivity) && half < Math.max(1, aimSensitivity), 'eases in with the zoom');
+    }
+});
+
+test('the stick is on the left, or on the right when left-handed', () => {
+  assert.ok(R.inStickZone(100, 800, false));
+  assert.ok(!R.inStickZone(700, 800, false));
+  assert.ok(!R.inStickZone(100, 800, true));
+  assert.ok(R.inStickZone(700, 800, true));
+  for (let x = 0; x <= 800; x += 10) assert.equal(R.inStickZone(x, 800, true), R.inStickZone(800 - x, 800, false));
+});

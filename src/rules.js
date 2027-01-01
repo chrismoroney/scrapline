@@ -93,6 +93,15 @@ export function pick(o, d, enemies, max, pad = 1) {
 export const damageAt = (w, dist, head) =>
   w.damage * (head ? HEADSHOT : 1) * (dist < w.falloff ? 1 : Math.max(0.25, 1 - (dist - w.falloff) / w.falloff));
 
+/** How far the view turns for the same drag or mouse movement. `zoom` goes from 0 (not aiming) to 1 (fully aimed). */
+export function lookScale({ sensitivity = 1, aimSensitivity = 1 }, zoom, scoped) {
+  const slowed = 1 - zoom * (scoped ? 0.65 : 0.45);
+  return sensitivity * slowed * (1 + zoom * (aimSensitivity - 1));
+}
+
+/** Whether a finger landing at `x` takes the movement stick. Fingers anywhere else look around. */
+export const inStickZone = (x, width, leftHanded) => (leftHanded ? width - x : x) < width * 0.45;
+
 /** Shooting stats for one game. */
 export const newTally = () => ({ shots: 0, hits: 0, headshots: 0 });
 

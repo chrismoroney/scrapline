@@ -56,7 +56,7 @@
   </div>
   <div class="side">
     <div class="settings"></div>
-    <p class="help touch">Left thumb moves; push further to sprint. Right thumb looks. Turn your phone sideways for more room.</p>
+    <p class="help touch"><span id="thumbs"></span> Turn your phone sideways for more room.</p>
     <p class="help mouse">WASD to move, mouse to aim, click to fire, right-click to zoom. Space jumps, R reloads, Q swaps guns, G throws a grenade, E opens the Workshop and places turrets, Shift sprints.</p>
   </div>
 </section>
@@ -80,7 +80,9 @@
 
 <template id="settingsTpl">
   <label>Look speed <input type="range" min="0.4" max="2.2" step="0.1" data-set="sensitivity"></label>
+  <label>Aim look speed <input type="range" min="0.4" max="2.2" step="0.1" data-set="aimSensitivity"></label>
   <label>Auto-fire on target <input type="checkbox" data-set="autoFire"></label>
+  <label class="touch-only">Left-handed <input type="checkbox" data-set="leftHanded"></label>
   <label>Sound <input type="checkbox" data-set="sound"></label>
 </template>
 <script type="module" src="/src/main.js"></script>

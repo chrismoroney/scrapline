@@ -1,4 +1,4 @@
-// Saving a run between waves so it can be continued later. No browser needed, so it can be unit tested.
+// Default settings, and saving a run between waves so it can be continued later. No browser needed, so it can be unit tested.
 import { CRATE_H, HALF_SIZE, groundUnder, turretFits } from './map.js';
 import { PLAYER, TURRET, WEAPONS } from './rules.js';
 import { GUN_LEVELS, PERKS, gunStats, maxGrenades, maxHp, newLoadout, turretStats } from './shop.js';
@@ -7,6 +7,11 @@ import { GUN_LEVELS, PERKS, gunStats, maxGrenades, maxHp, newLoadout, turretStat
 export const RUN_KEY = 'scrapline-run';
 /** Raise this when the saved data changes shape. Runs from other versions are ignored. */
 export const RUN_VERSION = 1;
+
+/** The settings to start with: anything saved earlier wins, and settings added since then get their default. */
+export const withDefaults = (saved, isTouch) => ({
+  sensitivity: 1, aimSensitivity: 1, autoFire: isTouch, leftHanded: false, sound: true, best: 0, bestWave: 0, ...saved,
+});
 
 /** Plain data for everything that carries over to the next wave. */
 export function packRun(game) {

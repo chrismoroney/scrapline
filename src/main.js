@@ -9,7 +9,7 @@ import { initInput, input, lockPointer } from './input.js';
 import { play, setMuted, unlockAudio } from './audio.js';
 import { STORE } from './map.js';
 import { FULL_POWER, accuracy, enemyPower, newBests } from './rules.js';
-import { runStore } from './save.js';
+import { runStore, withDefaults } from './save.js';
 import { canUpgrade, stock } from './shop.js';
 
 const $ = (id) => document.getElementById(id);
@@ -32,7 +32,7 @@ const store = {
     }
   },
 };
-const settings = { sensitivity: 1, autoFire: isTouch, sound: true, best: 0, bestWave: 0, ...store.load() };
+const settings = withDefaults(store.load(), isTouch);
 setMuted(!settings.sound);
 const runs = runStore(() => localStorage);
 
@@ -219,7 +219,7 @@ function show(next) {
     $('play').className = run ? 'alt' : 'go';
   }
 }
-const resetInput = initInput({ layer: $('hud'), stick: $('stick'), canvas, isPlaying: () => state === 'playing' });
+const resetInput = initInput({ layer: $('hud'), stick: $('stick'), canvas, isPlaying: () => state === 'playing', leftHanded: () => settings.leftHanded });
 const start = () => {
   unlockAudio();
   runs.clear();
@@ -291,6 +291,9 @@ const syncSettings = () => {
     if (el.type === 'checkbox') el.checked = v;
     else el.value = v;
   }
+  document.body.classList.toggle('lefty', settings.leftHanded);
+  const [move, look] = settings.leftHanded ? ['Right', 'Left'] : ['Left', 'Right'];
+  $('thumbs').textContent = `${move} thumb moves; push further to sprint. ${look} thumb looks.`;
 };
 document.addEventListener('input', (e) => {
   const key = e.target.dataset?.set;
