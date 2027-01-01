@@ -7,7 +7,7 @@ A first-person wave shooter for iPhone, as a native app and on the web. The game
 ```sh
 npm install
 npm run dev            # then open the "Network" address on a phone on the same Wi-Fi
-npm test               # map, pathfinding, wave and weapon rules, saved runs
+npm test               # map, pathfinding, wave and weapon rules, saved runs, controllers
 npm run build          # static site in dist/ (installable, works offline over HTTPS)
 npm run build:single   # the whole game as one file: dist-single/index.html
 ```
@@ -38,10 +38,35 @@ After changing anything in `src`, run `npm run ios` to put the new version of th
 | Jump, reload, swap | Buttons | Space, R, Q (or 1 to 5) |
 | Throw a grenade | Grenade button | G |
 
+### Game controller
+
+Connect a controller to the phone or computer by Bluetooth or cable and press any button. It works with controllers that the browser reports as having the standard layout, such as Xbox and PlayStation ones.
+
+| | In the game | In menus and the Workshop |
+|---|---|---|
+| Left stick | Move. Click it, or push it fully forward, to sprint | Choose |
+| Right stick | Look | |
+| Right trigger | Fire | |
+| Left trigger | Aim while held | |
+| Bottom button (A, Cross) | Jump | Press the selected button, or turn a setting on or off |
+| Right button (B, Circle) | Use: open the Workshop, place or pick up a turret | Resume, or leave the Workshop |
+| Left button (X, Square) | Reload | |
+| Top button (Y, Triangle) | Swap guns | |
+| Left bumper | Throw a grenade | |
+| Right bumper | Swap guns | |
+| D-pad | Up starts the next wave now | Choose. Left and right also move a slider |
+| Menu button (Start, Options) | Pause | Resume, or leave the Workshop |
+
+The touch buttons are hidden while you use a controller. Touch the screen, press a key or click to go back to the other controls. If the controller disconnects while you're playing with it, the game pauses.
+
+Some browsers only allow controllers on HTTPS pages or `localhost`, so one may not work at the "Network" address of `npm run dev`. Browsers may also stay silent until you tap, click or press a key once.
+
+### Settings
+
 These settings are on both the menu and the pause screen:
 
-- **Look speed** sets how far the view turns as you drag or move the mouse.
-- **Aim look speed** multiplies that only while you aim, by touch or mouse. It starts at 1, which changes nothing.
+- **Look speed** sets how far the view turns as you drag, move the mouse or push the right stick.
+- **Aim look speed** multiplies that only while you aim. It starts at 1, which changes nothing.
 - **Left-handed** mirrors the touch controls: the stick is under your right thumb, the buttons are on the left, and dragging on the left looks around. The rest of the in-game display swaps sides too. It is off by default, and only shown on touch screens.
 - **Auto-fire on target** and **Sound** turn those on or off.
 
@@ -59,6 +84,7 @@ The run is saved at the start of each break between waves. If the game closes, o
 | `src/map.js` | Arena layout (drawn as text), collision, pathfinding |
 | `src/game.js` | Player, enemies, shooting, waves |
 | `src/input.js` | Touch, keyboard and mouse |
+| `src/gamepad.js` | Controller buttons, stick dead zone and curve, turn speed, moving around menus |
 | `src/world.js`, `src/models.js` | Scenery, robots and guns, all built in code |
 | `src/effects.js`, `src/audio.js` | Particles and synthesised sound |
 | `src/main.js` | Rendering, HUD, menus, settings |

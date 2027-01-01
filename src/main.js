@@ -6,6 +6,7 @@ import { buildWorld } from './world.js';
 import { makeViewmodel } from './models.js';
 import { Game } from './game.js';
 import { initInput, input, lockPointer } from './input.js';
+import { Controllers, feedPad, nextBox } from './gamepad.js';
 import { play, setMuted, unlockAudio } from './audio.js';
 import { STORE } from './map.js';
 import { FULL_POWER, accuracy, enemyPower, newBests } from './rules.js';
@@ -64,6 +65,7 @@ resize();
 
 // ---------- HUD ----------
 let state = 'menu'; // menu | playing | paused | shop | over
+let shownAt = 0;
 let hitTimer;
 let bannerTimer;
 let noteTimer;
@@ -143,6 +145,7 @@ function drawHud() {
   text('gunName', g.def.name);
   text('scrap', game.loadout.scrap.toLocaleString());
   text('bombs', game.loadout.grenades);
+  text('bombCount', `${game.loadout.grenades} ${game.loadout.grenades === 1 ? 'grenade' : 'grenades'}`);
   text('left', game.breakIn > 0 ? `Wave ${game.wave + 1} in ${Math.ceil(game.breakIn)}` : `Wave ${game.wave}, ${game.remaining} left`);
   $('hpFill').style.transform = `scaleX(${game.hp / game.maxHp})`;
   $('hud').classList.toggle('low', game.hp <= game.maxHp * 0.3);
@@ -201,10 +204,12 @@ function drawRadar() {
 // ---------- screens ----------
 function show(next) {
   state = next;
+  shownAt = performance.now();
+  unpick();
   resetInput();
   document.body.dataset.state = next;
   if (next === 'playing') {
-    if (!isTouch) lockPointer(canvas);
+    if (!isTouch && !input.pad) lockPointer(canvas);
   } else if (document.pointerLockElement) document.exitPointerLock();
   if (next === 'shop') openShop();
   if (next === 'menu') {
@@ -312,6 +317,93 @@ document.addEventListener('pointerlockchange', () => !document.pointerLockElemen
 // iOS suspends audio after calls or app switches; any tap brings it back
 addEventListener('pointerup', unlockAudio);
 
+// ---------- controller ----------
+const controllers = new Controllers();
+function connectedPads() {
+  try {
+    return navigator.getGamepads?.() ?? [];
+  } catch {
+    return []; // not allowed here, such as inside some embedded pages
+  }
+}
+function usePad(on) {
+  if (input.pad === on) return;
+  input.pad = on;
+  document.body.classList.toggle('controller', on);
+  resetInput(); // let go of whatever the other kind of input was holding
+  if (!on) {
+    controllers.release();
+    unpick();
+  }
+}
+// Runs before the game's own handlers, so the touch, key or click that takes over still counts.
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => usePad(false), true);
+
+function pollControllers(now, dt) {
+  const { state: pad, started, lost } = controllers.poll(connectedPads(), now, state !== 'playing');
+  if (lost) {
+    pause();
+    return usePad(false);
+  }
+  if (!pad) return;
+  usePad(true);
+  if (state === 'playing') feedPad(input, pad, dt);
+  else driveMenu(pad, started);
+}
+
+/** The highlighted button or setting. */
+let picked = null;
+let pickedAt = 0;
+function unpick() {
+  document.querySelector('.picked')?.classList.remove('picked');
+  picked = null;
+}
+const boxOf = (el) => el.closest('label') ?? el;
+function pickItem(items, i) {
+  unpick();
+  picked = items[(pickedAt = i)];
+  const box = boxOf(picked);
+  box.classList.add('picked');
+  picked.focus({ preventScroll: true });
+  if (box.closest('header')) $(state).scrollTop = 0;
+  else box.scrollIntoView({ block: 'nearest' });
+}
+function driveMenu({ hits, step }, started) {
+  const screen = $(state);
+  if (hits.has('menu') || hits.has('east')) {
+    if (state === 'paused') return $('resume').click();
+    if (state === 'shop') return $('go').click();
+  }
+  const list = () => [...screen.querySelectorAll('button, input')].filter((el) => el.getClientRects().length);
+  const items = list();
+  if (!picked) {
+    const first = items.findIndex((el) => el.matches(state === 'shop' ? '[data-buy]' : '.go'));
+    pickItem(items, Math.max(0, first));
+    if (started) return; // the first press only shows what is selected
+  }
+
+  if (step) {
+    if (picked.type === 'range' && (step === 'left' || step === 'right')) {
+      if (step === 'left') picked.stepDown();
+      else picked.stepUp();
+      picked.dispatchEvent(new Event('input', { bubbles: true }));
+    } else {
+      // Measured as if scrolled to the top, where the Workshop's header sits above all the shelves.
+      const boxes = items.map((el) => {
+        const { left, right, top, bottom } = boxOf(el).getBoundingClientRect();
+        const y = el.closest('header') ? 0 : screen.scrollTop;
+        return { left, right, top: top + y, bottom: bottom + y };
+      });
+      pickItem(items, nextBox(boxes, items.indexOf(picked), step));
+    }
+  }
+  // Someone still pressing jump when the tower falls shouldn't skip the results.
+  if (hits.has('south') && !(state === 'over' && performance.now() - shownAt < 800)) {
+    picked.click();
+    if (picked && !picked.isConnected) pickItem(list(), pickedAt); // buying redraws the shelves
+  }
+}
+
 // ---------- main loop ----------
 let last = performance.now();
 let slow = 0;
@@ -322,6 +414,7 @@ function frame(now) {
   last = now;
   const dt = Math.min(real, 1 / 25);
   world.update(now / 1000);
+  pollControllers(now / 1000, dt);
 
   if (state === 'playing') {
     if (input.pressed.has('pause')) pause();

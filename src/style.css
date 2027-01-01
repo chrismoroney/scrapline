@@ -159,6 +159,22 @@ input[type=checkbox]:checked::after { translate: 22px; }
 .help.mouse { display: none; }
 @media (hover: hover) and (pointer: fine) { .help.mouse { display: block; } .help.touch { display: none; } }
 
+/* While a controller is in use. The symbols show which button to press by its position, as the labels differ between brands. */
+#bombCount, .help.controller { display: none; }
+.controller #bombCount, .controller .help.controller { display: block; }
+.controller .help.touch, .controller .help.mouse, .controller .pad, .controller #stick, .controller #hud [data-act=pause] { display: none; }
+.controller[data-state=playing] { cursor: none; }
+.controller .picked { outline: 4px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--dark), 0 0 22px 8px #fff6e880; border-radius: 10px; scroll-margin: 110px 0 24px; }
+.controller .settings .picked { outline-offset: 5px; background: #fff6e826; }
+.controller .picked :focus-visible { outline: none; }
+.controller #hud :is(#useButton, #nextButton) { grid-auto-flow: column; gap: 9px; }
+.controller :is(#useButton, #nextButton, #go)::before { content: ''; width: 24px; height: 24px; }
+.controller #go::before { display: inline-block; vertical-align: -3px; margin-right: 9px; }
+.controller :is(#useButton, #go)::before { --o: #6b4a3f80;
+  background: radial-gradient(circle at 19px 12px, currentColor 4.5px, #0000 5px), radial-gradient(circle at 5px 12px, var(--o) 3px, #0000 3.5px), radial-gradient(circle at 12px 5px, var(--o) 3px, #0000 3.5px), radial-gradient(circle at 12px 19px, var(--o) 3px, #0000 3.5px); }
+.controller #nextButton::before { --o: #fff6e859;
+  background: linear-gradient(currentColor 0 0) 50% 0/8px 9px no-repeat, linear-gradient(var(--o) 0 0) 50% 100%/8px 15px no-repeat, linear-gradient(var(--o) 0 0) 0 50%/8px 8px no-repeat, linear-gradient(var(--o) 0 0) 100% 50%/8px 8px no-repeat; }
+
 @media (max-width: 640px) and (orientation: portrait) {
   [data-state=menu] #menu, [data-state=paused] #paused { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 18px; }
   section > div, .side { width: 100%; max-width: none; }
