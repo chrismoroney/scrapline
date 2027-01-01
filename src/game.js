@@ -5,7 +5,7 @@ import { play } from './audio.js';
 import { Effects, Pool } from './effects.js';
 import { makeEnemy, makeTurret } from './models.js';
 import { SPAWNS, PLAYER_START, HALF_SIZE, atStore, bounce, canSee, flowField, groundUnder, heightAtPos, nextWaypoint, raycast, slide, turretFits } from './map.js';
-import { BREAK, ENEMIES, FIRST_BREAK, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, TURRET, WEAPONS, countShot, damageAt, enemyPower, lookScale, maxAlive, newTally, pick, waveBonus, waveList } from './rules.js';
+import { BREAK, ENEMIES, FIRST_BREAK, GRENADE, Gun, PLAYER, TURRET, WEAPONS, aimError, attackCooldown, countShot, damageAt, enemyPower, killScrap, lookScale, maxAlive, newTally, pick, waveBonus, waveList } from './rules.js';
 import { buy, grenadeDamage, gunStats, maxGrenades, maxHp, moveSpeed, newLoadout, turretStats } from './shop.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -43,7 +43,9 @@ export class Game {
     this.reset();
   }
 
-  reset() {
+  /** Starts over, on the difficulty chosen in the menu unless told otherwise. */
+  reset(difficulty = this.settings.difficulty) {
+    this.difficulty = difficulty;
     for (const e of this.enemies) this.scene.remove(e.model.root, e.model.blob);
     this.enemies = [];
     for (const t of this.turrets) this.scene.remove(t.model.root);
@@ -68,7 +70,7 @@ export class Game {
 
   /** Picks up a saved run (see save.js) in the break before its next wave. */
   restore(run) {
-    this.reset();
+    this.reset(run.difficulty);
     const { score, kills, wave, tally, loadout, lifted, gun, yaw } = run;
     Object.assign(this, { score, kills, wave, tally, loadout, lifted, gun, yaw, breakIn: BREAK });
     this.guns = WEAPONS.map((d) => new Gun(gunStats(d, loadout)));
@@ -529,7 +531,7 @@ export class Game {
       }
     } else if (!alive) {
       const l = this.loadout;
-      const bonus = waveBonus(this.wave);
+      const bonus = waveBonus(this.wave, this.difficulty);
       this.breakIn = BREAK;
       this.score += this.wave * 100;
       l.scrap += bonus;
@@ -552,7 +554,7 @@ export class Game {
     model.root.position.copy(pos);
     model.blob.scale.setScalar(def.radius * 1.25);
     this.scene.add(model.root, model.blob);
-    const power = enemyPower(this.wave);
+    const power = enemyPower(this.wave, this.difficulty);
     const e = { type, def, model, pos, power, hp: def.hp * power.hp, yaw: 0, age: 0, step: rand(0, 6), wait: rand(0.6, 1.6), burst: 0, burstIn: 0, flash: 0, dead: false, sees: false, seeIn: rand(0, 0.2), strafe: Math.random() < 0.5 ? 1 : -1, strafeIn: 1 };
     this.enemies.push(e);
     return e;
@@ -653,7 +655,7 @@ export class Game {
     if (def.reach) {
       e.wait -= dt;
       if (e.wait <= 0 && dist < def.reach && (e.prey || this.pos.y < 2.2) && e.sees) {
-        e.wait = def.cooldown;
+        e.wait = attackCooldown(def, this.difficulty);
         if (e.prey) this.hurtTurret(e.prey, def.damage * e.power.damage);
         else this.hurtPlayer(def.damage * e.power.damage, e.pos);
       }
@@ -665,7 +667,7 @@ export class Game {
       e.burstIn = 0.17;
       const s = this.shots.take();
       s.mesh.position.set(e.pos.x + Math.sin(e.yaw) * def.radius, e.pos.y + def.muzzle, e.pos.z + Math.cos(e.yaw) * def.radius);
-      const err = dist * 0.045;
+      const err = aimError(dist, this.difficulty);
       const goal = e.prey ? e.prey.pos : this.pos;
       s.vel.set(goal.x + rand(-err, err), goal.y + 1.15 + rand(-err, err) * 0.4, goal.z + rand(-err, err)).sub(s.mesh.position).setLength(def.shot);
       s.life = 5;
@@ -675,7 +677,7 @@ export class Game {
     }
     if (e.sees && dist < def.range) {
       if ((e.wait -= dt) <= 0) {
-        e.wait = def.cooldown * rand(0.8, 1.3);
+        e.wait = attackCooldown(def, this.difficulty) * rand(0.8, 1.3);
         e.burst = def.burst;
         e.burstIn = 0.25;
       }
@@ -693,8 +695,7 @@ export class Game {
     this.kills++;
     if (head) this.tally.headshots++;
     this.score += e.def.score;
-    // turrets earn half, so shooting robots yourself stays worthwhile
-    const scrap = byTurret ? e.def.scrap / 2 : e.def.scrap + (head ? HEADSHOT_SCRAP : 0);
+    const scrap = killScrap(e.def, { head, byTurret }, this.difficulty);
     this.loadout.scrap += scrap;
     this.ui.gain(scrap);
     const c = e.pos.clone().setY(e.pos.y + (e.def.fly ? 0 : e.def.hit[0].y));

@@ -51,7 +51,10 @@
   <div>
     <h1>Scrapline</h1>
     <p class="lead">The machines want the relay tower. Hold it wave after wave, and spend scrap on better guns and upgrades.</p>
-    <div class="row"><button id="continue" class="go" hidden>Continue<small id="saved"></small></button><button id="play" class="go">Play</button><span id="best"></span></div>
+    <div id="levels" role="radiogroup" aria-label="Difficulty"></div>
+    <p id="about"></p>
+    <p id="best"></p>
+    <div class="row"><button id="continue" class="go" hidden>Continue<small id="saved"></small></button><button id="play" class="go">Play</button></div>
     <p id="version"></p>
   </div>
   <div class="side">
@@ -63,7 +66,7 @@
 </section>
 
 <section id="paused">
-  <div><h2>Paused</h2><div class="row"><button id="resume" class="go">Resume</button><button id="quit" class="alt">Quit</button></div></div>
+  <div><h2>Paused</h2><p id="pausedOn" class="lead"></p><div class="row"><button id="resume" class="go">Resume</button><button id="quit" class="alt">Quit</button></div></div>
   <div class="side"><div class="settings"></div></div>
 </section>
 
