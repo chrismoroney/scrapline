@@ -128,9 +128,9 @@ export class Game {
   }
 
   look() {
-    // Slow the turn a little while the crosshair is over an enemy, so touch aiming "sticks".
+    // Slow the turn a little while the crosshair is over an enemy, so aiming by touch or controller "sticks".
     let k = lookScale(this.settings, this.zoom, !!this.weapon.def.zoom);
-    if (input.touch && (input.lookX || input.lookY)) {
+    if ((input.touch || input.pad) && (input.lookX || input.lookY)) {
       const d = this.forward(v1);
       if (pick(this.eye, d, this.enemies, raycast(this.eye, d, 60), 2)) k *= 0.55;
     }
@@ -209,7 +209,7 @@ export class Game {
     if (press.has('reload') && g.reload()) play('reload');
 
     const dir = this.forward(v1);
-    const pad = input.touch ? 1.3 : 1;
+    const pad = input.touch || input.pad ? 1.3 : 1;
     const onTarget = pick(this.eye, dir, this.enemies, raycast(this.eye, dir, 80), pad);
     this.onTarget = !!onTarget;
     // A short delay keeps auto-fire from shooting at something the crosshair merely sweeps past.

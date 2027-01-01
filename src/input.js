@@ -1,7 +1,8 @@
 import { inStickZone } from './rules.js';
 
 // Touch (floating stick + drag to look + buttons) and keyboard/mouse, merged into one state object.
-export const input = { x: 0, y: 0, sprint: false, fire: false, aim: false, lookX: 0, lookY: 0, pressed: new Set(), touch: false };
+// Controllers write to it too, see `feedPad` in gamepad.js. `pad` is true while one is being used.
+export const input = { x: 0, y: 0, sprint: false, fire: false, aim: false, lookX: 0, lookY: 0, pressed: new Set(), touch: false, pad: false };
 
 const STICK = 54; // px of travel for full speed
 const LOOK = 0.0052; // radians per px
