@@ -9,6 +9,7 @@ import { initInput, input, lockPointer } from './input.js';
 import { play, setMuted, unlockAudio } from './audio.js';
 import { STORE } from './map.js';
 import { FULL_POWER, accuracy, enemyPower, newBests } from './rules.js';
+import { runStore } from './save.js';
 import { canUpgrade, stock } from './shop.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +34,7 @@ const store = {
 };
 const settings = { sensitivity: 1, autoFire: isTouch, sound: true, best: 0, bestWave: 0, ...store.load() };
 setMuted(!settings.sound);
+const runs = runStore(() => localStorage);
 
 // ---------- renderer ----------
 const canvas = $('view');
@@ -108,7 +110,11 @@ const ui = {
     clearTimeout(gainTimer);
     gainTimer = setTimeout(() => $('gain').classList.remove('show'), 1100);
   },
+  waveCleared() {
+    runs.save(game);
+  },
   gameOver() {
+    runs.clear();
     const record = game.score > settings.best;
     const furthest = game.wave > settings.bestWave;
     Object.assign(settings, newBests(settings, game));
@@ -206,15 +212,29 @@ function show(next) {
     if (settings.best) lines.push(`Best score: ${settings.best.toLocaleString()}`);
     if (settings.bestWave) lines.push(`Best wave: ${settings.bestWave}`);
     $('best').textContent = lines.join('\n');
+    const run = runs.load();
+    $('continue').hidden = !run;
+    if (run) $('saved').textContent = `Wave ${run.wave + 1}, score ${run.score.toLocaleString()}`;
+    $('play').textContent = run ? 'New game' : 'Play';
+    $('play').className = run ? 'alt' : 'go';
   }
 }
 const resetInput = initInput({ layer: $('hud'), stick: $('stick'), canvas, isPlaying: () => state === 'playing' });
 const start = () => {
   unlockAudio();
+  runs.clear();
   game.reset();
   show('playing');
 };
 $('play').onclick = $('again').onclick = start;
+$('continue').onclick = () => {
+  unlockAudio();
+  const run = runs.load();
+  if (!run) return show('menu'); // removed since the menu opened, such as in another tab
+  game.restore(run);
+  show('playing');
+};
+
 // ---------- shop ----------
 const sign = (n) => `${Math.round((n - 1) * 100)}%`;
 function openShop() {
