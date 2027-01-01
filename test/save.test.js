@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Game } from '../src/game.js';
 import { makeViewmodel } from '../src/models.js';
-import { BREAK, FIRST_BREAK, TURRET } from '../src/rules.js';
+import { BREAK, DIFFICULTIES, ENEMIES, FIRST_BREAK, TURRET, enemyPower, killScrap, waveBonus } from '../src/rules.js';
 import { RUN_KEY, RUN_VERSION, packRun, runStore, unpackRun, withDefaults } from '../src/save.js';
 import { turretStats } from '../src/shop.js';
 
@@ -22,7 +22,7 @@ function fakeStorage() {
 /** The real game, without a screen. */
 function newGame(onClear = () => {}) {
   const ui = { hitmarker() {}, damage() {}, banner() {}, note() {}, gain() {}, gameOver() {}, waveCleared: () => onClear(game) };
-  const game = new Game(new THREE.Scene(), new THREE.PerspectiveCamera(), makeViewmodel(), { sensitivity: 1, autoFire: false }, ui);
+  const game = new Game(new THREE.Scene(), new THREE.PerspectiveCamera(), makeViewmodel(), { sensitivity: 1, autoFire: false, difficulty: 'normal' }, ui);
   return game;
 }
 
@@ -122,11 +122,12 @@ test('damaged runs and other versions are ignored', () => {
   assert.ok(unpackRun(good));
   for (const key in good) {
     const { [key]: _, ...rest } = good;
-    assert.equal(unpackRun(rest), null, `without ${key}`);
+    if (key !== 'difficulty') assert.equal(unpackRun(rest), null, `without ${key}`);
     assert.equal(unpackRun({ ...good, [key]: null }), null, `${key} is null`);
   }
   const spoil = {
     'newer version': (d) => d.version++,
+    'unknown difficulty': (d) => (d.difficulty = 'toString'),
     'score as text': (d) => (d.score = '9876'),
     'negative scrap': (d) => (d.scrap = -1),
     'no wave': (d) => (d.wave = 0),
@@ -163,10 +164,48 @@ test('the game plays on when storage is blocked', () => {
   runs.clear();
 });
 
+test('a continued run keeps its difficulty, and one saved without a difficulty is Normal', () => {
+  const g = busyGame();
+  g.difficulty = 'hard';
+  const saved = json(packRun(g));
+  const h = newGame(); // the menu is on Normal
+  h.restore(unpackRun(saved));
+  assert.equal(h.difficulty, 'hard');
+  assert.equal(json(packRun(h)).difficulty, 'hard', 'and when saved again');
+  h.reset();
+  assert.equal(h.difficulty, 'normal', 'a new game uses the menu');
+
+  delete saved.difficulty;
+  h.settings.difficulty = 'easy';
+  h.restore(unpackRun(saved));
+  assert.equal(h.difficulty, 'normal');
+});
+
+test('the game uses the difficulty for robots, scrap and wave bonuses', () => {
+  for (const id of Object.keys(DIFFICULTIES)) {
+    const g = newGame();
+    g.reset(id);
+    g.wave = 20;
+    const e = g.spawn('gunner');
+    assert.deepEqual(e.power, enemyPower(20, id));
+    assert.equal(e.hp, ENEMIES.gunner.hp * enemyPower(20, id).hp);
+    g.loadout.scrap = 0;
+    g.hurtEnemy(e, 1e6, true);
+    assert.equal(g.loadout.scrap, killScrap(ENEMIES.gunner, { head: true }, id));
+    g.loadout.scrap = 0;
+    g.breakIn = 0;
+    g.runWaves(0.01);
+    assert.equal(g.loadout.scrap, waveBonus(20, id));
+  }
+});
+
 test('new settings start off or unchanged, and saved ones are kept', () => {
-  const old = { sensitivity: 1.7, autoFire: false, sound: false, best: 5000, bestWave: 7 };
-  assert.deepEqual(withDefaults(old, true), { ...old, aimSensitivity: 1, leftHanded: false });
-  const changed = { ...old, aimSensitivity: 0.6, leftHanded: true };
+  const old = { sensitivity: 1.7, autoFire: false, sound: false };
+  const none = { best: 0, bestWave: 0 };
+  const records = { easy: none, normal: { best: 5000, bestWave: 7 }, hard: none };
+  assert.deepEqual(withDefaults({ ...old, best: 5000, bestWave: 7 }, true), { ...old, aimSensitivity: 1, leftHanded: false, difficulty: 'normal', records });
+  const changed = { ...old, aimSensitivity: 0.6, leftHanded: true, difficulty: 'hard', records };
   assert.deepEqual(withDefaults(changed, true), changed);
-  assert.deepEqual(withDefaults({}, true), { sensitivity: 1, aimSensitivity: 1, autoFire: true, leftHanded: false, sound: true, best: 0, bestWave: 0 });
+  assert.deepEqual(withDefaults({}, true), { sensitivity: 1, aimSensitivity: 1, autoFire: true, leftHanded: false, sound: true, difficulty: 'normal', records: { easy: none, normal: none, hard: none } });
+  assert.equal(withDefaults({ difficulty: 'nightmare' }, true).difficulty, 'normal');
 });

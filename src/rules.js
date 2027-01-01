@@ -30,15 +30,38 @@ export const ENEMIES = {
 
 export const HEADSHOT = 1.8;
 
+/**
+ * What each difficulty changes, as multipliers on the numbers in this file. Normal is all ones.
+ * `error` is how far robots' shots go wide, `cooldown` the time between their attacks, and `scrap` covers
+ * drops and wave bonuses. `endless` robots keep gaining health and damage after FULL_POWER.
+ */
+export const DIFFICULTIES = {
+  easy: { name: 'Easy', about: 'Weaker, slower robots and a little more scrap', hp: 0.8, damage: 0.75, speed: 0.9, error: 1, cooldown: 1, scrap: 1.2 },
+  normal: { name: 'Normal', about: 'Robots stop getting tougher at wave 16', hp: 1, damage: 1, speed: 1, error: 1, cooldown: 1, scrap: 1 },
+  hard: { name: 'Hard', about: 'Tougher robots that keep getting stronger', hp: 1.25, damage: 1.15, speed: 1, error: 0.65, cooldown: 0.8, scrap: 1, endless: true },
+};
+export const isDifficulty = (id) => typeof id === 'string' && Object.hasOwn(DIFFICULTIES, id);
+
 /** How many enemies can be up at once in wave `n`. */
 export const maxAlive = (n) => Math.min(14, 8 + Math.floor(n / 3));
 
-/** Enemies get tougher every wave until FULL_POWER, then stay there. */
+/** Enemies get tougher every wave until FULL_POWER, then stay there unless the difficulty is endless. */
 export const FULL_POWER = 16;
-export function enemyPower(n) {
-  const k = Math.min(1, (n - 1) / (FULL_POWER - 1));
-  return { hp: 1 + 1.6 * k, damage: 1 + 0.4 * k, speed: 1 + 0.2 * k };
+export function enemyPower(n, difficulty = 'normal') {
+  const d = DIFFICULTIES[difficulty];
+  const full = Math.min(1, (n - 1) / (FULL_POWER - 1));
+  const k = d.endless ? (n - 1) / (FULL_POWER - 1) : full;
+  // Speed always stops at FULL_POWER, so robots can be outrun in any wave.
+  return { hp: (1 + 1.6 * k) * d.hp, damage: (1 + 0.4 * k) * d.damage, speed: (1 + 0.2 * full) * d.speed };
 }
+/** Whether robots in wave `n` are as strong as they will ever be. */
+export const atFullPower = (n, difficulty = 'normal') => n >= FULL_POWER && !DIFFICULTIES[difficulty].endless;
+
+/** How far, in metres, a robot's shot can go wide of a target `dist` metres away. */
+export const aimError = (dist, difficulty = 'normal') => dist * 0.045 * DIFFICULTIES[difficulty].error;
+
+/** Seconds between a robot's attacks, before any randomness. */
+export const attackCooldown = (def, difficulty = 'normal') => def.cooldown * DIFFICULTIES[difficulty].cooldown;
 
 /** Which enemies arrive in wave `n` (1-based), in spawn order. Stops growing at wave 20. */
 export function waveList(n) {
@@ -63,8 +86,12 @@ export function waveList(n) {
 export const FIRST_BREAK = 20;
 export const BREAK = 15;
 
-export const waveBonus = (n) => Math.min(500, 100 + n * 25);
+export const waveBonus = (n, difficulty = 'normal') => Math.round(Math.min(500, 100 + n * 25) * DIFFICULTIES[difficulty].scrap);
 export const HEADSHOT_SCRAP = 30;
+
+/** Scrap for destroying a robot. Turrets earn half, so shooting robots yourself stays worthwhile. */
+export const killScrap = (def, { head, byTurret }, difficulty = 'normal') =>
+  Math.round((byTurret ? def.scrap / 2 : def.scrap + (head ? HEADSHOT_SCRAP : 0)) * DIFFICULTIES[difficulty].scrap);
 
 /** Distance along a ray to a sphere, or Infinity. `d` must be unit length. */
 export function raySphere(o, d, cx, cy, cz, r) {
@@ -115,10 +142,26 @@ export function countShot(tally, weapon, hit) {
 /** Whole-number percentage of shots that hit, or null if none were fired. */
 export const accuracy = ({ shots, hits }) => (shots ? Math.round((hits / shots) * 100) : null);
 
-/** The saved records after a game. Saves from before `bestWave` existed keep their best score. */
-export const newBests = (saved, { score, wave }) => ({
-  best: Math.max(saved.best || 0, score),
-  bestWave: Math.max(saved.bestWave || 0, wave),
+/**
+ * The best score and best wave for each difficulty, from saved settings. Saves from before there were
+ * difficulties have a single `best` and maybe `bestWave`, which count as Normal.
+ */
+export function readRecords(saved) {
+  const most = (...values) => Math.max(0, ...values.filter(Number.isFinite));
+  return Object.fromEntries(Object.keys(DIFFICULTIES).map((id) => {
+    const r = saved.records?.[id];
+    const old = id === 'normal' ? saved : {};
+    return [id, { best: most(r?.best, old.best), bestWave: most(r?.bestWave, old.bestWave) }];
+  }));
+}
+
+/** The records after a game. Only those for the difficulty it was played on can change. */
+export const newRecords = (records, { difficulty, score, wave }) => ({
+  ...records,
+  [difficulty]: {
+    best: Math.max(records[difficulty].best, score),
+    bestWave: Math.max(records[difficulty].bestWave, wave),
+  },
 });
 
 /** Ammo, fire rate and reloading for one gun. */

@@ -1,24 +1,29 @@
 // Default settings, and saving a run between waves so it can be continued later. No browser needed, so it can be unit tested.
 import { CRATE_H, HALF_SIZE, groundUnder, turretFits } from './map.js';
-import { PLAYER, TURRET, WEAPONS } from './rules.js';
+import { PLAYER, TURRET, WEAPONS, isDifficulty, readRecords } from './rules.js';
 import { GUN_LEVELS, PERKS, gunStats, maxGrenades, maxHp, newLoadout, turretStats } from './shop.js';
 
 /** Separate from the settings and best scores, which are under 'scrapline'. */
 export const RUN_KEY = 'scrapline-run';
-/** Raise this when the saved data changes shape. Runs from other versions are ignored. */
+/** Raise this when older runs can no longer be read. Runs from other versions are ignored. */
 export const RUN_VERSION = 1;
 
 /** The settings to start with: anything saved earlier wins, and settings added since then get their default. */
-export const withDefaults = (saved, isTouch) => ({
-  sensitivity: 1, aimSensitivity: 1, autoFire: isTouch, leftHanded: false, sound: true, best: 0, bestWave: 0, ...saved,
-});
+export function withDefaults(saved, isTouch) {
+  const { best, bestWave, ...rest } = saved; // where records were kept before there were difficulties
+  return {
+    sensitivity: 1, aimSensitivity: 1, autoFire: isTouch, leftHanded: false, sound: true, ...rest,
+    difficulty: isDifficulty(saved.difficulty) ? saved.difficulty : 'normal',
+    records: readRecords(saved),
+  };
+}
 
 /** Plain data for everything that carries over to the next wave. */
 export function packRun(game) {
-  const { score, kills, wave, tally, loadout: l } = game;
+  const { difficulty, score, kills, wave, tally, loadout: l } = game;
   return {
     version: RUN_VERSION,
-    score, kills, wave,
+    difficulty, score, kills, wave,
     tally: { ...tally },
     scrap: l.scrap,
     hp: l.hp,
@@ -59,6 +64,8 @@ const list = (v, max) => {
 export function unpackRun(d) {
   try {
     must(d.version === RUN_VERSION);
+    const { difficulty = 'normal' } = d; // runs saved before there was a choice don't have one
+    must(isDifficulty(difficulty));
     const shots = int(d.tally.shots);
     const tally = { shots, hits: int(d.tally.hits, 0, shots), headshots: int(d.tally.headshots) };
 
@@ -96,7 +103,7 @@ export function unpackRun(d) {
     const y = groundUnder(x, z, PLAYER.radius * 0.8);
     must(y <= CRATE_H); // not inside a wall
 
-    return { score: int(d.score), kills: int(d.kills), wave: int(d.wave, 1), tally, loadout, ammo, gun, turrets, lifted, x, y, z, yaw: num(d.yaw) };
+    return { difficulty, score: int(d.score), kills: int(d.kills), wave: int(d.wave, 1), tally, loadout, ammo, gun, turrets, lifted, x, y, z, yaw: num(d.yaw) };
   } catch {
     return null;
   }

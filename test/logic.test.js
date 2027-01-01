@@ -182,11 +182,85 @@ test('accuracy counts trigger pulls, not pellets, and leaves out launchers', () 
   assert.equal(R.accuracy({ shots: 4, hits: 0 }), 0);
 });
 
-test('best score and best wave are kept separately, and older saves keep their score', () => {
-  assert.deepEqual(R.newBests({ best: 5000 }, { score: 300, wave: 2 }), { best: 5000, bestWave: 2 }, 'save from before best wave');
-  assert.deepEqual(R.newBests({}, { score: 300, wave: 2 }), { best: 300, bestWave: 2 });
-  assert.deepEqual(R.newBests({ best: 5000, bestWave: 6 }, { score: 4000, wave: 8 }), { best: 5000, bestWave: 8 });
-  assert.deepEqual(R.newBests({ best: 5000, bestWave: 6 }, { score: 6000, wave: 5 }), { best: 6000, bestWave: 6 });
+test('Normal has the same numbers as before there were difficulties, for waves 1 to 30', () => {
+  // [health, speed, damage, seconds between attacks, scrap], then the scrap for a headshot and for a turret's kill
+  const robots = {
+    runner: [45, 5.3, 12, 0.9, 60, 90, 30],
+    gunner: [85, 2.9, 9, 1.9, 90, 120, 45],
+    drone: [50, 4, 8, 1.6, 100, 130, 50],
+    brute: [620, 2.1, 14, 2.3, 600, 630, 300],
+  };
+  for (const [type, numbers] of Object.entries(robots)) {
+    const e = R.ENEMIES[type];
+    assert.deepEqual([e.hp, e.speed, e.damage, R.attackCooldown(e, 'normal'), R.killScrap(e, {}, 'normal'), R.killScrap(e, { head: true }, 'normal'), R.killScrap(e, { byTurret: true }, 'normal')], numbers, type);
+  }
+  for (const dist of [1, 7.3, 24]) assert.equal(R.aimError(dist, 'normal'), dist * 0.045);
+
+  // runners, gunners, drones, brutes in each wave
+  const waves = `3 0 0 0|4 2 0 0|5 2 1 0|6 3 1 0|7 3 2 1|8 4 2 0|9 4 3 0|10 5 3 0|11 5 4 0|12 6 4 2
+12 6 4 0|13 7 5 0|14 7 5 0|15 8 6 0|16 8 6 2|17 9 7 0|18 9 7 0|19 10 8 0|20 10 8 0|21 11 9 2
+21 11 9 0|21 11 9 0|21 11 9 0|21 11 9 0|21 11 9 2|21 11 9 0|21 11 9 0|21 11 9 0|21 11 9 0|21 11 9 2`.split(/[|\n]/);
+  const alive = [8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 13, 13, 13];
+  assert.equal(waves.length, 30);
+  for (let n = 1; n <= 30; n++) {
+    const k = n < 16 ? (n - 1) / 15 : 1;
+    assert.deepEqual(R.enemyPower(n, 'normal'), { hp: 1 + 1.6 * k, damage: 1 + 0.4 * k, speed: 1 + 0.2 * k }, `wave ${n}`);
+    assert.equal(R.waveBonus(n, 'normal'), n < 16 ? 100 + 25 * n : 500);
+    assert.equal(Object.keys(robots).map((type) => R.waveList(n).filter((t) => t === type).length).join(' '), waves[n - 1], `wave ${n}`);
+    assert.equal(R.maxAlive(n), alive[n - 1] ?? 14);
+    assert.equal(R.atFullPower(n, 'normal'), n >= 16);
+  }
+});
+
+test('Easy is easier and Hard is harder than Normal in every wave', () => {
+  for (let n = 1; n <= 60; n++) {
+    const [easy, normal, hard] = ['easy', 'normal', 'hard'].map((d) => R.enemyPower(n, d));
+    for (const k of ['hp', 'damage', 'speed']) assert.ok(easy[k] < normal[k] && hard[k] >= normal[k], `${k} in wave ${n}`);
+    assert.ok(hard.hp > normal.hp && hard.damage > normal.damage);
+    assert.ok(R.waveBonus(n, 'easy') > R.waveBonus(n, 'normal'));
+    assert.equal(R.waveBonus(n, 'hard'), R.waveBonus(n, 'normal'));
+  }
+  for (const e of Object.values(R.ENEMIES)) {
+    assert.ok(R.attackCooldown(e, 'hard') < R.attackCooldown(e, 'normal'));
+    for (const how of [{}, { head: true }, { byTurret: true }]) {
+      const scrap = R.killScrap(e, how, 'easy');
+      assert.ok(scrap > R.killScrap(e, how, 'normal') && Number.isInteger(scrap));
+    }
+  }
+  assert.ok(R.aimError(10, 'hard') < R.aimError(10, 'normal'));
+});
+
+test('only Hard robots keep getting stronger after wave 16, but never too fast to outrun', () => {
+  for (const d of ['easy', 'normal']) {
+    assert.deepEqual(R.enemyPower(17, d), R.enemyPower(16, d));
+    assert.ok(R.atFullPower(16, d));
+  }
+  for (let n = 1; n < 100; n++) {
+    const [a, b] = [R.enemyPower(n, 'hard'), R.enemyPower(n + 1, 'hard')];
+    assert.ok(b.hp > a.hp && b.damage > a.damage, `wave ${n + 1}`);
+    assert.ok(!R.atFullPower(n, 'hard'));
+    for (const e of Object.values(R.ENEMIES)) assert.ok(e.speed * b.speed < R.PLAYER.sprint);
+  }
+});
+
+test('records are kept separately for each difficulty', () => {
+  const none = { best: 0, bestWave: 0 };
+  const empty = R.readRecords({});
+  assert.deepEqual(empty, { easy: none, normal: none, hard: none });
+  const one = R.newRecords(empty, { difficulty: 'hard', score: 300, wave: 2 });
+  assert.deepEqual(one, { easy: none, normal: none, hard: { best: 300, bestWave: 2 } });
+  const two = R.newRecords(one, { difficulty: 'hard', score: 200, wave: 4 });
+  assert.deepEqual(two.hard, { best: 300, bestWave: 4 }, 'score and wave are separate too');
+  const three = R.newRecords(two, { difficulty: 'easy', score: 9000, wave: 3 });
+  assert.deepEqual(three, { easy: { best: 9000, bestWave: 3 }, normal: none, hard: two.hard });
+  assert.deepEqual(R.readRecords(JSON.parse(JSON.stringify({ records: three }))), three, 'saved and loaded');
+});
+
+test('records from before there were difficulties count as Normal', () => {
+  const none = { best: 0, bestWave: 0 };
+  assert.deepEqual(R.readRecords({ best: 5000, bestWave: 7 }), { easy: none, normal: { best: 5000, bestWave: 7 }, hard: none });
+  assert.deepEqual(R.readRecords({ best: 5000 }).normal, { best: 5000, bestWave: 0 }, 'save from before best wave');
+  assert.deepEqual(R.readRecords({ records: { normal: 'x', hard: { best: 'x' } } }), { easy: none, normal: none, hard: none }, 'damaged');
 });
 
 test('looking around is unchanged until aim look speed is moved', () => {

@@ -9,7 +9,7 @@ import { initInput, input, lockPointer } from './input.js';
 import { Controllers, feedPad, nextBox } from './gamepad.js';
 import { play, setMuted, unlockAudio } from './audio.js';
 import { STORE } from './map.js';
-import { FULL_POWER, accuracy, enemyPower, newBests } from './rules.js';
+import { DIFFICULTIES, accuracy, atFullPower, enemyPower, newRecords } from './rules.js';
 import { runStore, withDefaults } from './save.js';
 import { canUpgrade, stock } from './shop.js';
 
@@ -117,16 +117,19 @@ const ui = {
   },
   gameOver() {
     runs.clear();
-    const record = game.score > settings.best;
-    const furthest = game.wave > settings.bestWave;
-    Object.assign(settings, newBests(settings, game));
+    const { name } = DIFFICULTIES[game.difficulty];
+    const before = settings.records[game.difficulty];
+    const record = game.score > before.best;
+    const furthest = game.wave > before.bestWave;
+    settings.records = newRecords(settings.records, game);
+    const { best, bestWave } = settings.records[game.difficulty];
     if (record || furthest) store.save();
     const aim = accuracy(game.tally);
     $('accuracy').textContent = aim === null ? 'No shots' : `${aim}%`;
     $('headshots').textContent = game.tally.headshots.toLocaleString();
-    $('bestWave').textContent = settings.bestWave;
+    $('bestWave').textContent = bestWave;
     $('result').textContent = game.score.toLocaleString();
-    $('resultText').textContent = `You reached wave ${game.wave} and scrapped ${game.kills} ${game.kills === 1 ? 'machine' : 'machines'}. ${record ? 'New best score.' : `Best score: ${settings.best.toLocaleString()}.`}`;
+    $('resultText').textContent = `You reached wave ${game.wave} on ${name} and scrapped ${game.kills} ${game.kills === 1 ? 'machine' : 'machines'}. ${record ? `New best score on ${name}.` : `Best score on ${name}: ${best.toLocaleString()}.`}`;
     // let the death register before covering the screen
     setTimeout(() => state === 'playing' && show('over'), 900);
   },
@@ -212,26 +215,34 @@ function show(next) {
     if (!isTouch && !input.pad) lockPointer(canvas);
   } else if (document.pointerLockElement) document.exitPointerLock();
   if (next === 'shop') openShop();
+  if (next === 'paused') $('pausedOn').textContent = `Difficulty: ${DIFFICULTIES[game.difficulty].name}`;
   if (next === 'menu') {
-    const lines = [];
-    if (settings.best) lines.push(`Best score: ${settings.best.toLocaleString()}`);
-    if (settings.bestWave) lines.push(`Best wave: ${settings.bestWave}`);
-    $('best').textContent = lines.join('\n');
     const run = runs.load();
     $('continue').hidden = !run;
-    if (run) $('saved').textContent = `Wave ${run.wave + 1}, score ${run.score.toLocaleString()}`;
+    if (run) $('saved').textContent = `${DIFFICULTIES[run.difficulty].name}, wave ${run.wave + 1}, score ${run.score.toLocaleString()}`;
     $('play').textContent = run ? 'New game' : 'Play';
     $('play').className = run ? 'alt' : 'go';
+    drawDifficulty();
   }
 }
+/** What the chosen difficulty means, and the records for it. */
+function drawDifficulty() {
+  const { best, bestWave } = settings.records[settings.difficulty];
+  const lines = [];
+  if (best) lines.push(`Best score: ${best.toLocaleString()}`);
+  if (bestWave) lines.push(`${best ? 'best' : 'Best'} wave: ${bestWave}`);
+  $('best').textContent = lines.join(', ');
+  $('about').textContent = DIFFICULTIES[settings.difficulty].about;
+}
 const resetInput = initInput({ layer: $('hud'), stick: $('stick'), canvas, isPlaying: () => state === 'playing', leftHanded: () => settings.leftHanded });
-const start = () => {
+const start = (difficulty) => {
   unlockAudio();
   runs.clear();
-  game.reset();
+  game.reset(difficulty);
   show('playing');
 };
-$('play').onclick = $('again').onclick = start;
+$('play').onclick = () => start(settings.difficulty);
+$('again').onclick = () => start(game.difficulty); // a continued run may not match the menu
 $('continue').onclick = () => {
   unlockAudio();
   const run = runs.load();
@@ -245,10 +256,11 @@ const sign = (n) => `${Math.round((n - 1) * 100)}%`;
 function openShop() {
   const fighting = game.breakIn <= 0;
   const next = fighting ? game.wave : game.wave + 1;
-  const p = enemyPower(next);
+  const p = enemyPower(next, game.difficulty);
+  const first = enemyPower(1, game.difficulty);
   if (fighting) $('shopNext').textContent = `The fight is paused. ${game.remaining} ${game.remaining === 1 ? 'robot' : 'robots'} left in wave ${next}.`;
   else if (next === 1) $('shopNext').textContent = 'Pick a gun or some upgrades to start with. Robots drop more scrap to spend here.';
-  else $('shopNext').textContent = `Wave ${next}${next % 5 ? '' : ' brings a heavy unit'}. ${next >= FULL_POWER ? 'Robots are at full strength and won\u2019t get any tougher.' : `Robots have ${sign(p.hp)} more health and hit ${sign(p.damage)} harder than in wave 1.`}`;
+  else $('shopNext').textContent = `Wave ${next}${next % 5 ? '' : ' brings a heavy unit'}. ${atFullPower(next, game.difficulty) ? 'Robots are at full strength and won\u2019t get any tougher.' : `Robots have ${sign(p.hp / first.hp)} more health and hit ${sign(p.damage / first.damage)} harder than in wave 1.`}`;
   drawShop();
   $('shop').scrollTop = 0;
 }
@@ -288,12 +300,16 @@ $('quit').onclick = $('toMenu').onclick = () => {
   show('menu');
 };
 
+$('levels').innerHTML = Object.entries(DIFFICULTIES)
+  .map(([id, { name }]) => `<label><input type="radio" name="difficulty" value="${id}" data-set="difficulty">${name}</label>`)
+  .join('');
 // The same settings controls appear on the menu and the pause screen.
 for (const box of document.querySelectorAll('.settings')) box.append($('settingsTpl').content.cloneNode(true));
 const syncSettings = () => {
   for (const el of document.querySelectorAll('[data-set]')) {
     const v = settings[el.dataset.set];
     if (el.type === 'checkbox') el.checked = v;
+    else if (el.type === 'radio') el.checked = el.value === v;
     else el.value = v;
   }
   document.body.classList.toggle('lefty', settings.leftHanded);
@@ -303,10 +319,12 @@ const syncSettings = () => {
 document.addEventListener('input', (e) => {
   const key = e.target.dataset?.set;
   if (!key) return;
-  settings[key] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value;
+  const { type, checked, value } = e.target;
+  settings[key] = type === 'checkbox' ? checked : type === 'radio' ? value : +value;
   setMuted(!settings.sound);
   store.save();
   syncSettings();
+  drawDifficulty();
 });
 syncSettings();
 
