@@ -7,7 +7,7 @@ A first-person wave shooter for iPhone, as a native app and on the web. The game
 ```sh
 npm install
 npm run dev            # then open the "Network" address on a phone on the same Wi-Fi
-npm test               # map, pathfinding, wave and weapon rules
+npm test               # map, pathfinding, wave and weapon rules, saved runs
 npm run build          # static site in dist/ (installable, works offline over HTTPS)
 npm run build:single   # the whole game as one file: dist-single/index.html
 ```
@@ -40,12 +40,15 @@ After changing anything in `src`, run `npm run ios` to put the new version of th
 
 Robots drop scrap. You start with some. Walk up to the Workshop, the stand in front of the tower (a yellow square on the radar), and open it to spend scrap on new guns, weapon upgrades, armor and grenades. You can also buy up to four turrets there and place them anywhere on open floor. Walk up to one to pick it up again. Robots get tougher until wave 16, then stay at that strength.
 
+The run is saved at the start of each break between waves. If the game closes, or you quit to the menu, press **Continue** on the menu to go on from the break before the next wave. Anything you did after that save, such as buying something or fighting part of a wave, is undone. Dying or starting a new game removes the saved run.
+
 ## Where things are
 
 | File | What it holds |
 |---|---|
 | `src/rules.js` | Weapon, enemy and wave numbers. Start here to tune the game |
 | `src/shop.js` | Prices, upgrades and what they do |
+| `src/save.js` | Saving and continuing a run. Raise `RUN_VERSION` when the saved data changes shape |
 | `src/map.js` | Arena layout (drawn as text), collision, pathfinding |
 | `src/game.js` | Player, enemies, shooting, waves |
 | `src/input.js` | Touch, keyboard and mouse |

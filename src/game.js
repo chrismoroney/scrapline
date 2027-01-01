@@ -66,6 +66,19 @@ export class Game {
     this.placeCamera(0);
   }
 
+  /** Picks up a saved run (see save.js) in the break before its next wave. */
+  restore(run) {
+    this.reset();
+    const { score, kills, wave, tally, loadout, lifted, gun, yaw } = run;
+    Object.assign(this, { score, kills, wave, tally, loadout, lifted, gun, yaw, breakIn: BREAK });
+    this.guns = WEAPONS.map((d) => new Gun(gunStats(d, loadout)));
+    WEAPONS.forEach((w, i) => w.id in run.ammo && (this.guns[i].ammo = run.ammo[w.id]));
+    for (const t of run.turrets) this.addTurret(t.x, t.z, t.yaw, t.hp);
+    this.pos.set(run.x, run.y, run.z);
+    this.field = flowField(this.pos.x, this.pos.z);
+    this.placeCamera(0);
+  }
+
   get eye() {
     return this.camera.position;
   }
@@ -299,13 +312,18 @@ export class Game {
       this.ui.note('No room for a turret there');
       return;
     }
-    const model = makeTurret();
-    model.root.position.copy(this.ghost.root.position);
-    this.scene.add(model.root);
-    this.turrets.push({ model, pos: model.root.position, yaw: this.yaw + Math.PI, hp: this.lifted.pop() ?? turretStats(this.loadout).hp, wait: 0, lookIn: 0, target: null });
+    const { x, z } = this.ghost.root.position;
+    this.addTurret(x, z, this.yaw + Math.PI, this.lifted.pop() ?? turretStats(this.loadout).hp);
     this.loadout.turrets--;
     this.loadout.placed++;
     play('place');
+  }
+
+  addTurret(x, z, yaw, hp) {
+    const model = makeTurret();
+    model.root.position.set(x, 0, z);
+    this.scene.add(model.root);
+    this.turrets.push({ model, pos: model.root.position, yaw, hp, wait: 0, lookIn: 0, target: null });
   }
 
   liftTurret() {
@@ -521,6 +539,7 @@ export class Game {
       l.grenades = Math.min(maxGrenades(l), l.grenades + GRENADE.perWave);
       this.ui.banner('Wave cleared', `+${bonus} scrap, +25 health, +1 grenade`);
       play('heal');
+      this.ui.waveCleared();
     }
   }
 

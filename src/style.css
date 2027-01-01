@@ -138,6 +138,12 @@ dd { font-size: 28px; font-weight: 800; line-height: 1.1; font-variant-numeric: 
 .go, .alt { min-height: 56px; padding: 6px 34px; border-radius: 10px; font-size: 25px; font-weight: 800; }
 .go { background: var(--hot); color: var(--dark); }
 .alt { background: #fff6e826; }
+#menu .row { flex-wrap: wrap; }
+#menu .row button { white-space: nowrap; }
+#continue { line-height: 1.1; }
+#continue:not([hidden]) ~ .alt { padding-inline: 22px; }
+#continue[hidden] { display: none; }
+#continue small { display: block; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .go:active, .alt:active { transform: translateY(2px); }
 .side { width: 300px; flex: none; }
 .settings label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 46px; }
