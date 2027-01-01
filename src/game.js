@@ -5,7 +5,7 @@ import { play } from './audio.js';
 import { Effects, Pool } from './effects.js';
 import { makeEnemy, makeTurret } from './models.js';
 import { SPAWNS, PLAYER_START, HALF_SIZE, atStore, bounce, canSee, flowField, groundUnder, heightAtPos, nextWaypoint, raycast, slide, turretFits } from './map.js';
-import { BREAK, ENEMIES, FIRST_BREAK, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, TURRET, WEAPONS, countShot, damageAt, enemyPower, maxAlive, newTally, pick, waveBonus, waveList } from './rules.js';
+import { BREAK, ENEMIES, FIRST_BREAK, GRENADE, Gun, HEADSHOT_SCRAP, PLAYER, TURRET, WEAPONS, countShot, damageAt, enemyPower, lookScale, maxAlive, newTally, pick, waveBonus, waveList } from './rules.js';
 import { buy, grenadeDamage, gunStats, maxGrenades, maxHp, moveSpeed, newLoadout, turretStats } from './shop.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -129,7 +129,7 @@ export class Game {
 
   look() {
     // Slow the turn a little while the crosshair is over an enemy, so touch aiming "sticks".
-    let k = this.settings.sensitivity * (1 - this.zoom * (this.weapon.def.zoom ? 0.65 : 0.45));
+    let k = lookScale(this.settings, this.zoom, !!this.weapon.def.zoom);
     if (input.touch && (input.lookX || input.lookY)) {
       const d = this.forward(v1);
       if (pick(this.eye, d, this.enemies, raycast(this.eye, d, 60), 2)) k *= 0.55;

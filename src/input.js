@@ -1,3 +1,5 @@
+import { inStickZone } from './rules.js';
+
 // Touch (floating stick + drag to look + buttons) and keyboard/mouse, merged into one state object.
 export const input = { x: 0, y: 0, sprint: false, fire: false, aim: false, lookX: 0, lookY: 0, pressed: new Set(), touch: false };
 
@@ -5,7 +7,7 @@ const STICK = 54; // px of travel for full speed
 const LOOK = 0.0052; // radians per px
 const keys = new Set();
 
-export function initInput({ layer, stick, canvas, isPlaying }) {
+export function initInput({ layer, stick, canvas, isPlaying, leftHanded }) {
   const pointers = new Map();
   let mover = null;
   const knob = stick.firstElementChild;
@@ -29,11 +31,12 @@ export function initInput({ layer, stick, canvas, isPlaying }) {
       if (p.act === 'fire') input.fire = true;
       else if (p.act === 'aim') btn.classList.toggle('held', (input.aim = !input.aim));
       else input.pressed.add(p.act);
-    } else if (mover === null && e.clientX < innerWidth * 0.45) {
+    } else if (mover === null && inStickZone(e.clientX, innerWidth, leftHanded())) {
       mover = e.pointerId;
       p.ox = p.x;
       p.oy = p.y;
-      stick.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      stick.style.setProperty('--x', `${p.x}px`);
+      stick.style.setProperty('--y', `${p.y}px`);
       knob.style.transform = '';
       stick.classList.add('on');
     }

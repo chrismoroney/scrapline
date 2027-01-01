@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Game } from '../src/game.js';
 import { makeViewmodel } from '../src/models.js';
 import { BREAK, FIRST_BREAK, TURRET } from '../src/rules.js';
-import { RUN_KEY, RUN_VERSION, packRun, runStore, unpackRun } from '../src/save.js';
+import { RUN_KEY, RUN_VERSION, packRun, runStore, unpackRun, withDefaults } from '../src/save.js';
 import { turretStats } from '../src/shop.js';
 
 const SETTINGS = '{"best":5000,"bestWave":7,"sound":false}';
@@ -161,4 +161,12 @@ test('the game plays on when storage is blocked', () => {
   runs.save(busyGame());
   assert.equal(runs.load(), null);
   runs.clear();
+});
+
+test('new settings start off or unchanged, and saved ones are kept', () => {
+  const old = { sensitivity: 1.7, autoFire: false, sound: false, best: 5000, bestWave: 7 };
+  assert.deepEqual(withDefaults(old, true), { ...old, aimSensitivity: 1, leftHanded: false });
+  const changed = { ...old, aimSensitivity: 0.6, leftHanded: true };
+  assert.deepEqual(withDefaults(changed, true), changed);
+  assert.deepEqual(withDefaults({}, true), { sensitivity: 1, aimSensitivity: 1, autoFire: true, leftHanded: false, sound: true, best: 0, bestWave: 0 });
 });
